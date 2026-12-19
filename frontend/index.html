@@ -1,0 +1,1110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Compligence</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        canvas: '#f8fafc',
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Alpine.js -->
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <!-- Marked.js -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f8fafc;
+        }
+        
+        .markdown-body h1, .markdown-body h2, .markdown-body h3 {
+            font-size: 18px;
+            font-weight: 600;
+            color: #0f172a;
+            margin-bottom: 0.5rem;
+            margin-top: 1rem;
+        }
+        .markdown-body p {
+            font-size: 14px;
+            color: #334155;
+            line-height: 1.6;
+            margin-bottom: 1rem;
+        }
+        .markdown-body pre {
+            background-color: #f1f5f9;
+            padding: 1rem;
+            border-radius: 0.5rem;
+            font-size: 13px;
+            overflow-x: auto;
+            border: 1px solid #e2e8f0;
+        }
+        .markdown-body .diff-add {
+            background-color: #d1fae5;
+            color: #064e3b;
+            font-weight: 500;
+            padding: 0 4px;
+            border-radius: 2px;
+        }
+        .markdown-body .diff-remove {
+            background-color: #ffe4e6;
+            color: #881337;
+            text-decoration: line-through;
+            padding: 0 4px;
+            border-radius: 2px;
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen pb-12" x-data="compligence()">
+    
+    <!-- Top Header -->
+    <div class="bg-white/90 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-40 shadow-sm">
+        <div class="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
+            <div class="flex items-center gap-6">
+                <div class="flex items-center gap-2">
+                    <svg class="w-7 h-7 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                    </svg>
+                    <span class="text-[22px] font-bold text-slate-900 tracking-tight">Compligence</span>
+                </div>
+            </div>
+            
+            <div class="flex items-center gap-4">
+                <span class="text-[13px] text-slate-500 font-medium">Last scan: <span x-text="lastScanTime"></span></span>
+                <button @click="runScan" 
+                        :disabled="isScanning"
+                        class="bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white px-5 py-2 rounded-lg text-[14px] font-semibold transition-all shadow-sm flex items-center gap-2">
+                    <template x-if="isScanning">
+                        <svg class="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                        </svg>
+                    </template>
+                    <template x-if="!isScanning">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" /></svg>
+                    </template>
+                    Run Scan Now
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-6xl mx-auto px-6 py-8">
+        
+        <!-- Summary Metric Cards -->
+        <div class="grid grid-cols-4 gap-6 mb-8">
+            <div class="bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all">
+                <div class="text-[13px] font-semibold text-slate-500 uppercase tracking-wide mb-1">Total Scanned</div>
+                <div class="text-[28px] font-bold text-slate-900" x-text="metrics.total_scanned">0</div>
+            </div>
+            <div class="bg-white/90 backdrop-blur-md border border-rose-200/80 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all">
+                <div class="text-[13px] font-semibold text-rose-500 uppercase tracking-wide mb-1">Updates Required</div>
+                <div class="text-[28px] font-bold text-rose-700" x-text="metrics.updates_required">0</div>
+            </div>
+            <div class="bg-white/90 backdrop-blur-md border border-amber-200/80 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all">
+                <div class="text-[13px] font-semibold text-amber-600 uppercase tracking-wide mb-1">New Policies Needed</div>
+                <div class="text-[28px] font-bold text-amber-700" x-text="metrics.new_policies_needed">0</div>
+            </div>
+            <div class="bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl p-5 shadow-sm hover:shadow-md transition-all">
+                <div class="text-[13px] font-semibold text-slate-500 uppercase tracking-wide mb-1">High Severity</div>
+                <div class="text-[28px] font-bold text-slate-900" x-text="metrics.high_severity">0</div>
+            </div>
+        </div>
+
+        <!-- Tab Navigation -->
+        <div class="flex gap-8 border-b border-slate-200 mb-6">
+            <button @click="activeTab = 'impact'" 
+                    :class="activeTab === 'impact' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-700'"
+                    class="pb-3 border-b-2 text-[15px] font-semibold transition-all">
+                Policy Impact Report
+            </button>
+            <button @click="activeTab = 'policies'" 
+                    :class="activeTab === 'policies' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-700'"
+                    class="pb-3 border-b-2 text-[15px] font-semibold transition-all">
+                Company Policies
+            </button>
+            <button @click="activeTab = 'sources'" 
+                    :class="activeTab === 'sources' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-700'"
+                    class="pb-3 border-b-2 text-[15px] font-semibold transition-all">
+                Regulatory Sources
+            </button>
+            <button @click="activeTab = 'calendar'" 
+                    :class="activeTab === 'calendar' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-700'"
+                    class="pb-3 border-b-2 text-[15px] font-semibold transition-all">
+                Compliance Calendar
+            </button>
+        </div>
+
+        <!-- TAB 1: Policy Impact Report -->
+        <div x-show="activeTab === 'impact'" x-transition.opacity>
+            <!-- Amendment Comparison Zone -->
+            <div class="mb-8">
+                <h2 class="text-[18px] font-semibold text-slate-800 mb-4">Compare Government Amendment</h2>
+                <div class="bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl p-6 shadow-sm">
+                    <div class="border-2 border-dashed border-slate-300 rounded-xl p-8 text-center hover:bg-slate-50 transition-colors cursor-pointer relative"
+                         @dragover.prevent="$el.classList.add('bg-slate-50', 'border-indigo-400')"
+                         @dragleave.prevent="$el.classList.remove('bg-slate-50', 'border-indigo-400')"
+                         @drop.prevent="$el.classList.remove('bg-slate-50', 'border-indigo-400'); handleAmendmentDrop($event)">
+                         
+                        <input type="file" @change="handleAmendmentSelect" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" accept=".pdf,.docx">
+                        <svg class="w-10 h-10 text-indigo-500 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 13h6m-3-3v6m5 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                        <p class="text-[14px] font-medium text-slate-700 mb-1">Drag and drop amendment document here</p>
+                        <p class="text-[12px] text-slate-500">Supports .pdf, .docx</p>
+                    </div>
+
+                    <div x-show="comparing" class="mt-4 flex items-center justify-center gap-2 text-[14px] font-medium text-indigo-600">
+                        <svg class="animate-spin w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                        Analyzing and comparing with company policies...
+                    </div>
+                    
+                    <!-- Results Side by Side -->
+                    <template x-if="compareResult">
+                        <div class="mt-8 pt-6 border-t border-slate-200">
+                            <h3 class="text-[16px] font-semibold text-slate-800 mb-4">Comparison Result</h3>
+                            <div class="grid grid-cols-2 gap-6">
+                                <div class="bg-slate-50 border border-slate-200 rounded-xl p-5">
+                                    <h4 class="text-[14px] font-bold text-slate-700 mb-3 flex items-center gap-2">
+                                        <svg class="w-4 h-4 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                                        Government Amendment / Clause
+                                    </h4>
+                                    <div class="text-[14px] text-slate-600 leading-relaxed whitespace-pre-wrap" x-text="compareResult.amendment_clause"></div>
+                                </div>
+                                <div class="bg-indigo-50/50 border border-indigo-100 rounded-xl p-5">
+                                    <h4 class="text-[14px] font-bold text-indigo-800 mb-3 flex items-center gap-2">
+                                        <svg class="w-4 h-4 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
+                                        Company Policy Updates Needed
+                                    </h4>
+                                    <div class="text-[14px] text-indigo-900 leading-relaxed whitespace-pre-wrap" x-text="compareResult.policy_update"></div>
+                                </div>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-[18px] font-semibold text-slate-800">Actionable Findings</h2>
+                <label class="flex items-center gap-2 text-[14px] text-slate-600 cursor-pointer">
+                    <input type="checkbox" x-model="showZeroAction" @change="fetchAlerts" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                    Show 0-Action / Compliant items
+                </label>
+            </div>
+
+            <div class="space-y-6">
+                <template x-if="alerts.length === 0">
+                    <div class="bg-white/90 border border-slate-200/80 rounded-2xl p-10 text-center shadow-sm">
+                        <svg class="w-12 h-12 text-slate-300 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" /></svg>
+                        <h3 class="text-[16px] font-medium text-slate-900 mb-1">No findings to display</h3>
+                        <p class="text-[14px] text-slate-500">Run a scan to process recent gazette updates.</p>
+                    </div>
+                </template>
+                <template x-for="alert in sortedAlerts" :key="alert.id">
+                    <div class="bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-sm hover:shadow-md transition-all overflow-hidden flex flex-col">
+                        <div class="p-6 border-b border-slate-100/80 bg-slate-50/30 flex items-start justify-between">
+                            <div>
+                                <div class="flex items-center gap-3 mb-2">
+                                    <template x-if="alert.status === 'UPDATE_REQUIRED'">
+                                        <span class="bg-rose-100 text-rose-800 px-2.5 py-1 rounded text-[12px] font-bold tracking-wide uppercase">UPDATE REQUIRED</span>
+                                    </template>
+                                    <template x-if="alert.status === 'NEW_POLICY_NEEDED'">
+                                        <span class="bg-amber-100 text-amber-800 px-2.5 py-1 rounded text-[12px] font-bold tracking-wide uppercase">NEW POLICY NEEDED</span>
+                                    </template>
+                                    <template x-if="alert.status === 'NO_ACTION'">
+                                        <span class="bg-emerald-100 text-emerald-800 px-2.5 py-1 rounded text-[12px] font-bold tracking-wide uppercase">NO ACTION</span>
+                                    </template>
+                                    
+                                    <span class="bg-slate-100 text-slate-700 px-2 py-1 rounded text-[12px] font-bold tracking-wide uppercase border border-slate-200" x-text="'SEVERITY: ' + alert.severity"></span>
+                                </div>
+                                <h3 class="text-[20px] font-bold text-slate-900 leading-tight mb-1" x-text="alert.title"></h3>
+                                <div class="text-[13px] font-medium text-slate-500 flex items-center gap-4">
+                                    <span><span class="text-slate-400">Authority:</span> <span x-text="alert.authority"></span></span>
+                                    <span><span class="text-slate-400">Notification:</span> <span x-text="alert.notification_no || 'N/A'"></span></span>
+                                    <span class="text-slate-800 font-bold bg-slate-100 px-2 py-0.5 rounded">Effective: <span x-text="alert.effective_date"></span></span>
+                                </div>
+                            </div>
+                            <button class="text-[13px] font-semibold text-indigo-600 hover:text-indigo-800 bg-indigo-50 hover:bg-indigo-100 px-3 py-1.5 rounded-lg transition-colors border border-indigo-100 flex items-center gap-1.5">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+                                View Source PDF
+                            </button>
+                        </div>
+                        
+                        <div class="p-6">
+                            <div class="mb-5">
+                                <h4 class="text-[15px] font-semibold text-slate-800 mb-1">What Changed</h4>
+                                <p class="text-[14px] text-slate-600 leading-relaxed" x-text="alert.summary"></p>
+                            </div>
+
+                            <template x-if="alert.status === 'UPDATE_REQUIRED'">
+                                <div class="bg-slate-50 border border-slate-200 rounded-xl p-5">
+                                    <div class="markdown-body" x-html="renderMarkdown(alert.delta_report)"></div>
+                                </div>
+                            </template>
+
+                            <template x-if="alert.status === 'NEW_POLICY_NEEDED'">
+                                <div class="bg-amber-50 border border-amber-200/80 rounded-xl p-5">
+                                    <div class="flex items-start gap-3 mb-4">
+                                        <svg class="w-5 h-5 text-amber-600 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path></svg>
+                                        <p class="text-[14px] font-semibold text-amber-900">No existing policy in the company handbook covers this statutory mandate.</p>
+                                    </div>
+                                    <h4 class="text-[13px] font-bold text-amber-800 uppercase tracking-wide mb-2">Actionable Blueprint</h4>
+                                    <div class="markdown-body text-amber-900" x-html="renderMarkdown(alert.delta_report)"></div>
+                                </div>
+                            </template>
+                            
+                            <div class="mt-6 flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+                                <button class="px-4 py-2 text-[14px] font-semibold text-slate-500 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors">Dismiss</button>
+                                <button class="px-4 py-2 text-[14px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg transition-colors flex items-center gap-2">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>
+                                    Mark Resolved
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+
+        <!-- TAB 2: Company Policies -->
+        <div x-show="activeTab === 'policies'" x-transition.opacity style="display: none;">
+            <div class="grid grid-cols-3 gap-8">
+                <!-- Upload Zone -->
+                <div class="col-span-1">
+                    <div class="bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl p-6 shadow-sm">
+                        <h2 class="text-[16px] font-semibold text-slate-800 mb-4">Upload Policy Document</h2>
+                        
+                        <div class="border-2 border-dashed border-slate-300 rounded-xl p-8 text-center hover:bg-slate-50 transition-colors cursor-pointer relative"
+                             @dragover.prevent="$el.classList.add('bg-slate-50', 'border-indigo-400')"
+                             @dragleave.prevent="$el.classList.remove('bg-slate-50', 'border-indigo-400')"
+                             @drop.prevent="$el.classList.remove('bg-slate-50', 'border-indigo-400'); handleDrop($event)">
+                             
+                            <input type="file" @change="handleFileSelect" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" accept=".pdf">
+                            <svg class="w-10 h-10 text-indigo-500 mx-auto mb-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path></svg>
+                            <p class="text-[14px] font-medium text-slate-700 mb-1">Drag and drop document here</p>
+                            <p class="text-[12px] text-slate-500">Supports .pdf, .docx, .csv</p>
+                        </div>
+
+                        <div x-show="uploading" class="mt-4 flex items-center justify-center gap-2 text-[14px] font-medium text-indigo-600">
+                            <svg class="animate-spin w-4 h-4" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg>
+                            Uploading and vectorizing...
+                        </div>
+                        
+                        <div class="mt-8 pt-6 border-t border-slate-200">
+                            <h3 class="text-[14px] font-semibold text-slate-800 mb-2">Vector Storage Status</h3>
+                            <div class="flex items-center gap-3">
+                                <div class="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center">
+                                    <svg class="w-5 h-5 text-emerald-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"></path></svg>
+                                </div>
+                                <div>
+                                    <div class="text-[18px] font-bold text-slate-900"><span x-text="storageStat.total_chunks"></span> <span class="text-[14px] font-medium text-slate-500">Active Clauses</span></div>
+                                    <div class="text-[12px] text-slate-500">Indexed in ChromaDB</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Policy Table -->
+                <div class="col-span-2">
+                    <div class="bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden">
+                        <div class="px-6 py-4 border-b border-slate-200/80 bg-slate-50/50 flex items-center justify-between">
+                            <h2 class="text-[16px] font-semibold text-slate-800">Indexed Documents</h2>
+                            <span class="text-[12px] font-medium text-slate-500" x-text="policies.length + ' documents'"></span>
+                        </div>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left border-collapse min-w-[500px]">
+                                <thead>
+                                    <tr class="bg-slate-50 border-b border-slate-200">
+                                        <th class="px-5 py-3 text-[12px] font-bold text-slate-500 uppercase tracking-wider">Document Name</th>
+                                        <th class="px-3 py-3 text-[12px] font-bold text-slate-500 uppercase tracking-wider text-center">Clauses</th>
+                                        <th class="px-4 py-3 text-[12px] font-bold text-slate-500 uppercase tracking-wider">Uploaded</th>
+                                        <th class="px-5 py-3 text-[12px] font-bold text-slate-500 uppercase tracking-wider text-right">Actions</th>
+                                    </tr>
+                                </thead>
+                                <tbody class="divide-y divide-slate-100">
+                                    <template x-if="policies.length === 0">
+                                        <tr>
+                                            <td colspan="4" class="px-6 py-8 text-center text-[14px] text-slate-500">No documents uploaded yet.</td>
+                                        </tr>
+                                    </template>
+                                    <template x-for="doc in policies" :key="doc.id">
+                                        <tr class="hover:bg-slate-50/50 transition-colors">
+                                            <td class="px-5 py-3.5">
+                                                <div class="flex items-center gap-2.5 max-w-[220px]">
+                                                    <svg class="w-5 h-5 text-rose-500 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path></svg>
+                                                    <span class="text-[13px] font-semibold text-slate-800 truncate" :title="doc.filename" x-text="doc.filename"></span>
+                                                </div>
+                                            </td>
+                                            <td class="px-3 py-3.5 text-center">
+                                                <span class="bg-indigo-50 text-indigo-700 border border-indigo-100 px-2.5 py-0.5 rounded-full text-[12px] font-bold" x-text="doc.clause_count"></span>
+                                            </td>
+                                            <td class="px-4 py-3.5 text-[12px] text-slate-500 whitespace-nowrap" x-text="new Date(doc.uploaded_at).toLocaleDateString() + ' ' + new Date(doc.uploaded_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})"></td>
+                                            <td class="px-5 py-3.5 text-right whitespace-nowrap">
+                                                <button @click="deletePolicy(doc.id)" title="Delete document" class="inline-flex items-center gap-1.5 px-3 py-1.5 text-[12px] font-semibold text-rose-600 hover:text-white bg-rose-50 hover:bg-rose-600 border border-rose-200 hover:border-rose-600 rounded-lg shadow-sm transition-all">
+                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                                                    <span>Delete</span>
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    </template>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 3: Regulatory Sources -->
+        <div x-show="activeTab === 'sources'" x-transition.opacity style="display: none;">
+            <div class="bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden p-8">
+                <h2 class="text-[18px] font-semibold text-slate-800 mb-6">Monitored Regulatory Sources</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                    <div class="border border-slate-200 rounded-xl p-5 hover:border-indigo-300 transition-colors">
+                        <div class="flex items-center gap-3 mb-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                            <h3 class="text-[16px] font-bold text-slate-900">The e-Gazette of India</h3>
+                        </div>
+                        <p class="text-[13px] text-slate-500 mb-3">The primary source for all statutory and regulatory notifications published by the Government of India.</p>
+                        <a href="https://egazette.gov.in/" target="_blank" class="text-indigo-600 hover:text-indigo-800 text-[13px] font-medium flex items-center gap-1">Visit Portal <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg></a>
+                    </div>
+                    
+                    <div class="border border-slate-200 rounded-xl p-5 hover:border-indigo-300 transition-colors">
+                        <div class="flex items-center gap-3 mb-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                            <h3 class="text-[16px] font-bold text-slate-900">Ministry of Labour & Employment</h3>
+                        </div>
+                        <p class="text-[13px] text-slate-500 mb-3">Crucial for HR compliances, PF, ESI, and the upcoming Labour Codes.</p>
+                        <a href="https://labour.gov.in/circulars" target="_blank" class="text-indigo-600 hover:text-indigo-800 text-[13px] font-medium flex items-center gap-1">Visit Portal <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg></a>
+                    </div>
+
+                    <div class="border border-slate-200 rounded-xl p-5 hover:border-indigo-300 transition-colors">
+                        <div class="flex items-center gap-3 mb-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-slate-300"></span>
+                            <h3 class="text-[16px] font-bold text-slate-900">Ministry of Corporate Affairs (MCA)</h3>
+                        </div>
+                        <p class="text-[13px] text-slate-500 mb-3">Daily updates strictly regarding Companies Act, LLP Act, and corporate governance.</p>
+                        <a href="https://www.mca.gov.in/" target="_blank" class="text-indigo-600 hover:text-indigo-800 text-[13px] font-medium flex items-center gap-1">Visit Portal <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg></a>
+                    </div>
+                    
+                    <div class="border border-slate-200 rounded-xl p-5 hover:border-indigo-300 transition-colors">
+                        <div class="flex items-center gap-3 mb-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-slate-300"></span>
+                            <h3 class="text-[16px] font-bold text-slate-900">Reserve Bank of India (RBI)</h3>
+                        </div>
+                        <p class="text-[13px] text-slate-500 mb-3">Publishes circulars, notifications, and master directions for fintech, banking, and NBFC sectors.</p>
+                        <a href="https://rbi.org.in/" target="_blank" class="text-indigo-600 hover:text-indigo-800 text-[13px] font-medium flex items-center gap-1">Visit Portal <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg></a>
+                    </div>
+                    
+                    <div class="border border-slate-200 rounded-xl p-5 hover:border-indigo-300 transition-colors">
+                        <div class="flex items-center gap-3 mb-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-slate-300"></span>
+                            <h3 class="text-[16px] font-bold text-slate-900">Securities and Exchange Board of India (SEBI)</h3>
+                        </div>
+                        <p class="text-[13px] text-slate-500 mb-3">Crucial for publicly listed companies and the securities market.</p>
+                        <a href="https://www.sebi.gov.in/" target="_blank" class="text-indigo-600 hover:text-indigo-800 text-[13px] font-medium flex items-center gap-1">Visit Portal <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg></a>
+                    </div>
+                    
+                    <div class="border border-slate-200 rounded-xl p-5 hover:border-indigo-300 transition-colors">
+                        <div class="flex items-center gap-3 mb-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-slate-300"></span>
+                            <h3 class="text-[16px] font-bold text-slate-900">TeamLease RegTech</h3>
+                        </div>
+                        <p class="text-[13px] text-slate-500 mb-3">Private aggregator tracking thousands of websites for daily legal updates.</p>
+                        <a href="https://www.teamleaseregtech.com/" target="_blank" class="text-indigo-600 hover:text-indigo-800 text-[13px] font-medium flex items-center gap-1">Visit Portal <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"></path></svg></a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 4: Dynamic Compliance Calendar -->
+        <div x-show="activeTab === 'calendar'" x-transition.opacity style="display: none;">
+            <!-- Industry Selector & Color Legend -->
+            <div class="bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl p-5 shadow-sm mb-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <label for="industry-select" class="text-[13px] font-semibold text-slate-600 uppercase tracking-wide whitespace-nowrap">Industry Category</label>
+                    <select id="industry-select"
+                            x-model="selectedIndustry"
+                            @change="saveIndustry()"
+                            class="bg-slate-50 border border-slate-300 text-slate-800 text-[14px] font-medium rounded-lg px-3.5 py-2 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500">
+                        <option value="general">General / Corporate</option>
+                        <option value="manufacturing">Manufacturing</option>
+                        <option value="it">IT &amp; Technology</option>
+                        <option value="bfsi">Banking &amp; FinTech (BFSI)</option>
+                        <option value="healthcare">Healthcare &amp; Pharma</option>
+                    </select>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <button @click="toggleCalendarFilter('filing')"
+                            :class="calendarFilters.filing ? 'bg-indigo-50 text-indigo-800 border-indigo-200' : 'bg-slate-50 text-slate-400 border-slate-200 line-through'"
+                            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-semibold border transition-all">
+                        <span class="w-2.5 h-2.5 rounded-full" :class="calendarFilters.filing ? 'bg-indigo-500' : 'bg-slate-300'"></span>
+                        Filing Deadlines
+                    </button>
+                    <button @click="toggleCalendarFilter('tax')"
+                            :class="calendarFilters.tax ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200 line-through'"
+                            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-semibold border transition-all">
+                        <span class="w-2.5 h-2.5 rounded-full" :class="calendarFilters.tax ? 'bg-emerald-500' : 'bg-slate-300'"></span>
+                        Tax Dates
+                    </button>
+                    <button @click="toggleCalendarFilter('audit')"
+                            :class="calendarFilters.audit ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-slate-50 text-slate-400 border-slate-200 line-through'"
+                            class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-semibold border transition-all">
+                        <span class="w-2.5 h-2.5 rounded-full" :class="calendarFilters.audit ? 'bg-amber-500' : 'bg-slate-300'"></span>
+                        Audit Schedules
+                    </button>
+                    <template x-if="hasAlertDates">
+                        <button @click="toggleCalendarFilter('alert')"
+                                :class="calendarFilters.alert ? 'bg-rose-50 text-rose-800 border-rose-200' : 'bg-slate-50 text-slate-400 border-slate-200 line-through'"
+                                class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[12px] font-semibold border transition-all">
+                            <span class="w-2.5 h-2.5 rounded-full" :class="calendarFilters.alert ? 'bg-rose-500' : 'bg-slate-300'"></span>
+                            Regulatory Alerts
+                        </button>
+                    </template>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- Monthly Calendar Grid -->
+                <div class="lg:col-span-2 bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden">
+                    <div class="px-6 py-4 border-b border-slate-200/80 bg-slate-50/50 flex items-center justify-between">
+                        <h2 class="text-[18px] font-bold text-slate-900" x-text="calendarMonthLabel"></h2>
+                        <div class="flex items-center gap-2">
+                            <button @click="prevMonth()" class="p-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-colors" title="Previous month">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" /></svg>
+                            </button>
+                            <button @click="goToToday()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[13px] font-semibold text-slate-700 transition-colors">
+                                Today
+                            </button>
+                            <button @click="nextMonth()" class="p-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 transition-colors" title="Next month">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7" /></svg>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-7 border-b border-slate-200 bg-slate-50/80">
+                        <template x-for="weekday in ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']" :key="weekday">
+                            <div class="py-2.5 text-center text-[11px] font-bold text-slate-500 uppercase tracking-wider" x-text="weekday"></div>
+                        </template>
+                    </div>
+
+                    <div class="grid grid-cols-7 divide-x divide-y divide-slate-100">
+                        <template x-for="cell in calendarDays" :key="cell.dateStr">
+                            <button type="button"
+                                    @click="selectedCalendarDate = cell.dateStr; if (!cell.inCurrentMonth) { calendarYear = cell.year; calendarMonth = cell.month; }"
+                                    :class="[
+                                        cell.inCurrentMonth ? 'bg-white' : 'bg-slate-50/60 text-slate-400',
+                                        selectedCalendarDate === cell.dateStr ? 'ring-2 ring-inset ring-indigo-500 bg-indigo-50/40' : 'hover:bg-slate-50'
+                                    ]"
+                                    class="min-h-[96px] p-1.5 text-left align-top flex flex-col gap-1 transition-colors focus:outline-none">
+                                <div class="flex items-center justify-between w-full px-0.5">
+                                    <span :class="cell.isToday ? 'bg-indigo-600 text-white' : (cell.inCurrentMonth ? 'text-slate-700' : 'text-slate-400')"
+                                          class="w-6 h-6 inline-flex items-center justify-center rounded-full text-[12px] font-semibold"
+                                          x-text="cell.day"></span>
+                                </div>
+                                <div class="flex flex-col gap-1 w-full overflow-hidden">
+                                    <template x-for="(ev, idx) in cell.events.slice(0, 3)" :key="idx">
+                                        <span :class="categoryBadgeClass(ev.type)"
+                                              :title="ev.title"
+                                              class="block w-full truncate text-[10px] font-semibold px-1.5 py-0.5 rounded border leading-tight"
+                                              x-text="ev.title"></span>
+                                    </template>
+                                    <template x-if="cell.events.length > 3">
+                                        <span class="text-[10px] font-semibold text-slate-500 px-1" x-text="'+' + (cell.events.length - 3) + ' more'"></span>
+                                    </template>
+                                </div>
+                            </button>
+                        </template>
+                    </div>
+                </div>
+
+                <!-- Right Sidebar: Selected Date & Upcoming Deadlines -->
+                <div class="lg:col-span-1 flex flex-col gap-6">
+                    <!-- Selected Day Details -->
+                    <div class="bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden">
+                        <div class="px-5 py-4 border-b border-slate-200/80 bg-slate-50/50">
+                            <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Selected Date</div>
+                            <h3 class="text-[15px] font-bold text-slate-900 mt-0.5" x-text="formatDateLabel(selectedCalendarDate)"></h3>
+                        </div>
+                        <div class="p-4">
+                            <template x-if="selectedDayEvents.length === 0">
+                                <p class="text-[13px] text-slate-500 py-3 text-center">No compliance items scheduled for this date.</p>
+                            </template>
+                            <div class="space-y-3">
+                                <template x-for="(ev, idx) in selectedDayEvents" :key="idx">
+                                    <div class="p-3 rounded-xl border border-slate-200/80 bg-slate-50/40">
+                                        <div class="flex items-center gap-2 mb-1">
+                                            <span :class="categoryBadgeClass(ev.type)"
+                                                  class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wide border"
+                                                  x-text="categoryLabel(ev.type)"></span>
+                                            <span class="text-[11px] font-medium text-slate-500" x-text="ev.authority"></span>
+                                        </div>
+                                        <div class="text-[13px] font-bold text-slate-900" x-text="ev.title"></div>
+                                        <p class="text-[12px] text-slate-600 mt-0.5 leading-snug" x-text="ev.description"></p>
+                                    </div>
+                                </template>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Upcoming Deadlines (Next 45 Days) -->
+                    <div class="bg-white/90 backdrop-blur-md border border-slate-200/80 rounded-2xl shadow-sm overflow-hidden">
+                        <div class="px-5 py-4 border-b border-slate-200/80 bg-slate-50/50 flex items-center justify-between">
+                            <h3 class="text-[15px] font-bold text-slate-900">Upcoming Deadlines</h3>
+                            <span class="text-[11px] font-semibold text-slate-500">Next 45 days</span>
+                        </div>
+                        <div class="divide-y divide-slate-100 max-h-[340px] overflow-y-auto">
+                            <template x-if="upcomingEvents.length === 0">
+                                <p class="text-[13px] text-slate-500 py-6 text-center">No upcoming deadlines match current filters.</p>
+                            </template>
+                            <template x-for="(ev, idx) in upcomingEvents" :key="idx">
+                                <button type="button"
+                                        @click="selectEventDate(ev)"
+                                        class="w-full px-5 py-3 flex items-start gap-3 text-left hover:bg-slate-50 transition-colors">
+                                    <span :class="categoryDotClass(ev.type)" class="w-2.5 h-2.5 rounded-full mt-1.5 shrink-0"></span>
+                                    <div class="min-w-0 flex-1">
+                                        <div class="text-[13px] font-semibold text-slate-800 truncate" x-text="ev.title"></div>
+                                        <div class="flex items-center gap-2 mt-0.5 text-[11px] text-slate-500">
+                                            <span class="font-medium text-slate-700" x-text="ev.shortDate"></span>
+                                            <span>•</span>
+                                            <span x-text="categoryLabel(ev.type)"></span>
+                                        </div>
+                                    </div>
+                                </button>
+                            </template>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        // Custom markdown renderer for Diff styling
+        const renderer = new marked.Renderer();
+        const originalCode = renderer.code.bind(renderer);
+        renderer.code = function(code, language, isEscaped) {
+            if (language === 'diff' || language === 'redline') {
+                const lines = code.split('\n').map(line => {
+                    if (line.startsWith('+')) {
+                        return `<div class="diff-add">${line}</div>`;
+                    } else if (line.startsWith('-')) {
+                        return `<div class="diff-remove">${line}</div>`;
+                    }
+                    return `<div>${line}</div>`;
+                }).join('');
+                return `<pre style="padding: 1rem; border-radius: 0.5rem; border: 1px solid #e2e8f0; background: white; font-family: monospace; font-size: 13px; line-height: 1.5; overflow-x: auto;"><code>${lines}</code></pre>`;
+            }
+            return originalCode(code, language, isEscaped);
+        };
+        marked.setOptions({ renderer });
+
+        document.addEventListener('alpine:init', () => {
+            Alpine.data('compligence', () => ({
+                activeTab: 'impact',
+                isScanning: false,
+                lastScanTime: 'Never',
+                showZeroAction: false,
+                uploading: false,
+                comparing: false,
+                compareResult: null,
+                
+                alerts: [],
+                metrics: {
+                    total_scanned: 0,
+                    updates_required: 0,
+                    new_policies_needed: 0,
+                    high_severity: 0
+                },
+                policies: [],
+                storageStat: { total_chunks: 0 },
+
+                // Compliance Calendar State
+                selectedIndustry: (() => {
+                    try { return localStorage.getItem('compligence_industry') || 'general'; }
+                    catch { return 'general'; }
+                })(),
+                calendarMonth: new Date().getMonth(),
+                calendarYear: new Date().getFullYear(),
+                selectedCalendarDate: '',
+                calendarFilters: { filing: true, tax: true, audit: true, alert: true },
+                industries: [
+                    { value: 'general', label: 'General / Corporate' },
+                    { value: 'manufacturing', label: 'Manufacturing' },
+                    { value: 'it', label: 'IT & Technology' },
+                    { value: 'bfsi', label: 'Banking & FinTech (BFSI)' },
+                    { value: 'healthcare', label: 'Healthcare & Pharma' }
+                ],
+                // freq: 'monthly' | 'quarterly' (months 0-indexed) | 'annual' (months 0-indexed)
+                calendarTemplates: {
+                    shared: [
+                        { title: 'TDS / TCS Deposit', type: 'tax', freq: 'monthly', day: 7, authority: 'CBDT', description: 'Deposit tax deducted/collected at source for the previous month.' },
+                        { title: 'GSTR-1 Filing', type: 'filing', freq: 'monthly', day: 11, authority: 'GSTN', description: 'Monthly statement of outward supplies for registered taxpayers.' },
+                        { title: 'PF & ESI Contribution', type: 'filing', freq: 'monthly', day: 15, authority: 'EPFO / ESIC', description: 'Monthly provident fund and employee state insurance remittance.' },
+                        { title: 'GSTR-3B Return & Tax', type: 'tax', freq: 'monthly', day: 20, authority: 'GSTN', description: 'Monthly summary GST return and self-assessed tax payment.' },
+                        { title: 'Advance Tax Installment', type: 'tax', freq: 'quarterly', months: [2, 5, 8, 11], day: 15, authority: 'CBDT', description: 'Quarterly corporate advance income tax installment due.' },
+                        { title: 'Quarterly TDS Return', type: 'filing', freq: 'quarterly', months: [0, 4, 6, 9], day: 31, authority: 'CBDT', description: 'Submit Forms 24Q/26Q/27Q for the preceding quarter.' },
+                        { title: 'Internal Compliance Audit', type: 'audit', freq: 'quarterly', months: [2, 5, 8, 11], day: 25, authority: 'Internal Audit', description: 'Quarterly internal review of statutory registers and filings.' },
+                        { title: 'Annual Statutory Audit', type: 'audit', freq: 'annual', months: [7], day: 31, authority: 'MCA / ICAI', description: 'Complete statutory financial audit prior to AGM approval.' },
+                        { title: 'Tax Audit Report (3CD)', type: 'audit', freq: 'annual', months: [8], day: 30, authority: 'CBDT', description: 'File Income Tax Audit Report u/s 44AB for eligible entities.' },
+                        { title: 'Form AOC-4 Filing', type: 'filing', freq: 'annual', months: [9], day: 29, authority: 'MCA', description: 'Annual filing of audited financial statements with the RoC.' },
+                        { title: 'Income Tax Return (ITR-6)', type: 'tax', freq: 'annual', months: [9], day: 31, authority: 'CBDT', description: 'Corporate annual income tax return filing deadline.' },
+                        { title: 'Form MGT-7 Annual Return', type: 'filing', freq: 'annual', months: [10], day: 29, authority: 'MCA', description: 'Annual return filing containing shareholding and governance details.' }
+                    ],
+                    general: [
+                        { title: 'Board Meeting Review', type: 'audit', freq: 'quarterly', months: [2, 5, 8, 11], day: 28, authority: 'MCA', description: 'Quarterly board compliance review under the Companies Act.' },
+                        { title: 'DIR-3 KYC Filing', type: 'filing', freq: 'annual', months: [8], day: 30, authority: 'MCA', description: 'Annual KYC verification for all company directors.' }
+                    ],
+                    manufacturing: [
+                        { title: 'Factories Act Safety Audit', type: 'audit', freq: 'quarterly', months: [2, 5, 8, 11], day: 18, authority: 'Labour Dept', description: 'Quarterly workplace safety, machinery, and overtime log audit.' },
+                        { title: 'SPCB Emissions & Effluent Log', type: 'filing', freq: 'monthly', day: 10, authority: 'SPCB', description: 'Submit monthly pollution monitoring data and waste manifests.' },
+                        { title: 'Labour Welfare Fund', type: 'tax', freq: 'annual', months: [5, 11], day: 30, authority: 'State Labour', description: 'Semi-annual employer and employee LWF contribution deposit.' },
+                        { title: 'Factory License Renewal', type: 'filing', freq: 'annual', months: [10], day: 30, authority: 'Labour Dept', description: 'Apply for renewal of factory license under the Factories Act.' },
+                        { title: 'Environmental Compliance Audit', type: 'audit', freq: 'annual', months: [8], day: 30, authority: 'SPCB / CPCB', description: 'Submit annual environmental audit statement (Form V).' }
+                    ],
+                    it: [
+                        { title: 'STPI / Softex Filing', type: 'filing', freq: 'monthly', day: 30, authority: 'STPI', description: 'Declare monthly software and IT-enabled service exports.' },
+                        { title: 'Data Privacy (DPDP) Audit', type: 'audit', freq: 'quarterly', months: [2, 5, 8, 11], day: 22, authority: 'MeitY / Internal', description: 'Review consent records, retention rules, and breach readiness.' },
+                        { title: 'ISO 27001 / InfoSec Audit', type: 'audit', freq: 'annual', months: [6], day: 20, authority: 'CERT-In / Auditor', description: 'Annual information security and vulnerability assessment audit.' },
+                        { title: 'Shops & Est. Annual Return', type: 'filing', freq: 'annual', months: [0], day: 31, authority: 'State Labour', description: 'Annual combined return under the Shops and Establishments Act.' },
+                        { title: 'R&D / Export Incentive Claim', type: 'tax', freq: 'annual', months: [9], day: 15, authority: 'DGFT / CBDT', description: 'Reconcile IT export tax exemptions and RoDTEP/LUT renewals.' }
+                    ],
+                    bfsi: [
+                        { title: 'RBI ALM / Liquidity Return', type: 'filing', freq: 'monthly', day: 14, authority: 'RBI', description: 'Submit monthly asset-liability and short-term liquidity statement.' },
+                        { title: 'KYC / AML Transaction Audit', type: 'audit', freq: 'quarterly', months: [2, 5, 8, 11], day: 20, authority: 'RBI / FIU-IND', description: 'Quarterly review of customer due diligence and suspicious alerts.' },
+                        { title: 'SEBI LODR Governance Filing', type: 'filing', freq: 'quarterly', months: [0, 3, 6, 9], day: 21, authority: 'SEBI', description: 'Quarterly corporate governance and shareholding pattern filing.' },
+                        { title: 'Cyber Resilience & VAPT Audit', type: 'audit', freq: 'annual', months: [4], day: 31, authority: 'RBI / CERT-In', description: 'Mandatory annual penetration testing and cyber resilience review.' },
+                        { title: 'FEMA / FLA Annual Return', type: 'filing', freq: 'annual', months: [6], day: 15, authority: 'RBI', description: 'Report foreign liabilities and assets held during the fiscal year.' },
+                        { title: 'GST Input Credit (Rule 38)', type: 'tax', freq: 'monthly', day: 20, authority: 'GSTN', description: 'Apply 50% banking/NBFC ITC reversal during GSTR-3B filing.' }
+                    ],
+                    healthcare: [
+                        { title: 'Biomedical Waste Log', type: 'filing', freq: 'monthly', day: 12, authority: 'SPCB', description: 'Monthly record of segregated biomedical waste disposal.' },
+                        { title: 'GMP & Clinical Safety Audit', type: 'audit', freq: 'quarterly', months: [2, 5, 8, 11], day: 19, authority: 'CDSCO / Internal', description: 'Quarterly quality control, cold-chain, and safety compliance audit.' },
+                        { title: 'Biomedical Annual Return', type: 'filing', freq: 'annual', months: [5], day: 30, authority: 'CPCB / SPCB', description: 'Submit Form IV annual biomedical waste management report.' },
+                        { title: 'Drug License Compliance Check', type: 'audit', freq: 'annual', months: [2], day: 31, authority: 'CDSCO', description: 'Verify wholesale/retail drug license validity and pharmacist logs.' },
+                        { title: 'Health Cess / GST Exemption Audit', type: 'tax', freq: 'annual', months: [8], day: 25, authority: 'CBIC / CBDT', description: 'Reconcile exempt healthcare services and taxable pharmacy supplies.' }
+                    ]
+                },
+
+                async init() {
+                    this.selectedCalendarDate = this.toDateStr(new Date().getFullYear(), new Date().getMonth(), new Date().getDate());
+                    if (!this.industries.some(i => i.value === this.selectedIndustry)) {
+                        this.selectedIndustry = 'general';
+                    }
+                    await this.refreshData();
+                },
+                
+                get sortedAlerts() {
+                    // Sorting by ID desc for nearest first, severity logic could be added
+                    return this.alerts;
+                },
+
+                async refreshData() {
+                    await Promise.all([
+                        this.fetchAlerts(),
+                        this.fetchMetrics(),
+                        this.fetchPolicies(),
+                        this.fetchStorageStat()
+                    ]);
+                },
+
+                async fetchAlerts() {
+                    try {
+                        const res = await fetch(`http://localhost:8000/api/alerts?show_zero_action=${this.showZeroAction}`);
+                        if(res.ok) this.alerts = await res.json();
+                    } catch (e) { console.error(e); }
+                },
+
+                async fetchMetrics() {
+                    try {
+                        const res = await fetch(`http://localhost:8000/api/metrics`);
+                        if(res.ok) this.metrics = await res.json();
+                    } catch (e) { console.error(e); }
+                },
+
+                async fetchPolicies() {
+                    try {
+                        const res = await fetch(`http://localhost:8000/api/policies`);
+                        if(res.ok) this.policies = await res.json();
+                    } catch (e) { console.error(e); }
+                },
+
+                async fetchStorageStat() {
+                    try {
+                        const res = await fetch(`http://localhost:8000/api/storage_stat`);
+                        if(res.ok) this.storageStat = await res.json();
+                    } catch (e) { console.error(e); }
+                },
+
+                async runScan() {
+                    this.isScanning = true;
+                    try {
+                        const res = await fetch('http://localhost:8000/api/scan', { method: 'POST' });
+                        if(res.ok) {
+                            this.lastScanTime = 'Just now';
+                            await this.refreshData();
+                        }
+                    } catch (e) {
+                        console.error(e);
+                    } finally {
+                        this.isScanning = false;
+                    }
+                },
+
+                async handleFileSelect(e) {
+                    if (e.target.files.length > 0) {
+                        await this.uploadFile(e.target.files[0]);
+                    }
+                },
+                
+                async handleDrop(e) {
+                    if (e.dataTransfer.files.length > 0) {
+                        await this.uploadFile(e.dataTransfer.files[0]);
+                    }
+                },
+
+                async handleAmendmentSelect(e) {
+                    if (e.target.files.length > 0) {
+                        await this.compareAmendment(e.target.files[0]);
+                    }
+                },
+                
+                async handleAmendmentDrop(e) {
+                    if (e.dataTransfer.files.length > 0) {
+                        await this.compareAmendment(e.dataTransfer.files[0]);
+                    }
+                },
+
+                async compareAmendment(file) {
+                    this.comparing = true;
+                    this.compareResult = null;
+                    const formData = new FormData();
+                    formData.append("file", file);
+                    try {
+                        const res = await fetch('http://localhost:8000/api/compare_amendment', {
+                            method: 'POST',
+                            body: formData
+                        });
+                        if (res.ok) {
+                            this.compareResult = await res.json();
+                        } else {
+                            const err = await res.json();
+                            alert(err.detail || "Comparison failed");
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        alert("Error comparing file");
+                    } finally {
+                        this.comparing = false;
+                    }
+                },
+
+                async uploadFile(file) {
+                    this.uploading = true;
+                    const formData = new FormData();
+                    formData.append("file", file);
+                    try {
+                        const res = await fetch('http://localhost:8000/api/policies/upload', {
+                            method: 'POST',
+                            body: formData
+                        });
+                        if (res.ok) {
+                            await this.fetchPolicies();
+                            await this.fetchStorageStat();
+                        } else {
+                            const err = await res.json();
+                            alert(err.detail || "Upload failed");
+                        }
+                    } catch (e) {
+                        console.error(e);
+                        alert("Error uploading file");
+                    } finally {
+                        this.uploading = false;
+                    }
+                },
+
+                async deletePolicy(id) {
+                    if(!confirm("Are you sure you want to delete this document?")) return;
+                    try {
+                        const res = await fetch(`http://localhost:8000/api/policies/${id}`, { method: 'DELETE' });
+                        if(res.ok) {
+                            await this.fetchPolicies();
+                            await this.fetchStorageStat();
+                        }
+                    } catch (e) {
+                        console.error(e);
+                    }
+                },
+
+                // Compliance Calendar Helpers
+                saveIndustry() {
+                    try { localStorage.setItem('compligence_industry', this.selectedIndustry); }
+                    catch {}
+                },
+
+                toggleCalendarFilter(type) {
+                    this.calendarFilters[type] = !this.calendarFilters[type];
+                },
+
+                prevMonth() {
+                    if (this.calendarMonth === 0) {
+                        this.calendarMonth = 11;
+                        this.calendarYear -= 1;
+                    } else {
+                        this.calendarMonth -= 1;
+                    }
+                },
+
+                nextMonth() {
+                    if (this.calendarMonth === 11) {
+                        this.calendarMonth = 0;
+                        this.calendarYear += 1;
+                    } else {
+                        this.calendarMonth += 1;
+                    }
+                },
+
+                goToToday() {
+                    const now = new Date();
+                    this.calendarYear = now.getFullYear();
+                    this.calendarMonth = now.getMonth();
+                    this.selectedCalendarDate = this.toDateStr(now.getFullYear(), now.getMonth(), now.getDate());
+                },
+
+                toDateStr(year, month, day) {
+                    const m = String(month + 1).padStart(2, '0');
+                    const d = String(day).padStart(2, '0');
+                    return `${year}-${m}-${d}`;
+                },
+
+                parseAlertDate(raw) {
+                    if (!raw || typeof raw !== 'string') return null;
+                    const trimmed = raw.trim();
+                    const isoMatch = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+                    if (isoMatch) {
+                        const dt = new Date(Number(isoMatch[1]), Number(isoMatch[2]) - 1, Number(isoMatch[3]));
+                        return isNaN(dt.getTime()) ? null : dt;
+                    }
+                    const cleaned = trimmed.replace(/\b(\d+)(st|nd|rd|th)\b/gi, '$1');
+                    const dt = new Date(cleaned);
+                    return isNaN(dt.getTime()) ? null : dt;
+                },
+
+                get parsedAlertEvents() {
+                    return this.alerts
+                        .map(alert => {
+                            const dt = this.parseAlertDate(alert.effective_date);
+                            if (!dt) return null;
+                            return {
+                                title: alert.title,
+                                type: 'alert',
+                                year: dt.getFullYear(),
+                                month: dt.getMonth(),
+                                day: dt.getDate(),
+                                dateStr: this.toDateStr(dt.getFullYear(), dt.getMonth(), dt.getDate()),
+                                authority: alert.authority || 'Gazette Alert',
+                                description: alert.summary || 'Effective date from scanned regulatory alert.'
+                            };
+                        })
+                        .filter(Boolean);
+                },
+
+                get hasAlertDates() {
+                    return this.parsedAlertEvents.length > 0;
+                },
+
+                getEventsForMonth(year, month, applyFilters = true) {
+                    const daysInMonth = new Date(year, month + 1, 0).getDate();
+                    const templates = [
+                        ...(this.calendarTemplates.shared || []),
+                        ...(this.calendarTemplates[this.selectedIndustry] || [])
+                    ];
+                    const events = [];
+
+                    for (const t of templates) {
+                        const matches =
+                            t.freq === 'monthly' ||
+                            ((t.freq === 'quarterly' || t.freq === 'annual') && t.months.includes(month));
+                        if (!matches) continue;
+                        const day = Math.min(t.day, daysInMonth);
+                        events.push({
+                            title: t.title,
+                            type: t.type,
+                            year,
+                            month,
+                            day,
+                            dateStr: this.toDateStr(year, month, day),
+                            authority: t.authority,
+                            description: t.description
+                        });
+                    }
+
+                    for (const a of this.parsedAlertEvents) {
+                        if (a.year === year && a.month === month) {
+                            events.push(a);
+                        }
+                    }
+
+                    return applyFilters
+                        ? events.filter(ev => this.calendarFilters[ev.type])
+                        : events;
+                },
+
+                get calendarMonthLabel() {
+                    return new Date(this.calendarYear, this.calendarMonth, 1)
+                        .toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+                },
+
+                get calendarDays() {
+                    const firstWeekday = new Date(this.calendarYear, this.calendarMonth, 1).getDay();
+                    const daysInMonth = new Date(this.calendarYear, this.calendarMonth + 1, 0).getDate();
+                    const prevMonthYear = this.calendarMonth === 0 ? this.calendarYear - 1 : this.calendarYear;
+                    const prevMonth = this.calendarMonth === 0 ? 11 : this.calendarMonth - 1;
+                    const daysInPrevMonth = new Date(prevMonthYear, prevMonth + 1, 0).getDate();
+                    const nextMonthYear = this.calendarMonth === 11 ? this.calendarYear + 1 : this.calendarYear;
+                    const nextMonth = this.calendarMonth === 11 ? 0 : this.calendarMonth + 1;
+
+                    const today = new Date();
+                    const todayStr = this.toDateStr(today.getFullYear(), today.getMonth(), today.getDate());
+
+                    const eventsByMonth = {
+                        [`${prevMonthYear}-${prevMonth}`]: this.getEventsForMonth(prevMonthYear, prevMonth),
+                        [`${this.calendarYear}-${this.calendarMonth}`]: this.getEventsForMonth(this.calendarYear, this.calendarMonth),
+                        [`${nextMonthYear}-${nextMonth}`]: this.getEventsForMonth(nextMonthYear, nextMonth)
+                    };
+
+                    const cells = [];
+                    const totalCells = firstWeekday + daysInMonth > 35 ? 42 : 35;
+
+                    for (let i = 0; i < totalCells; i++) {
+                        let y, m, d, inCurrentMonth;
+                        if (i < firstWeekday) {
+                            y = prevMonthYear;
+                            m = prevMonth;
+                            d = daysInPrevMonth - firstWeekday + 1 + i;
+                            inCurrentMonth = false;
+                        } else if (i < firstWeekday + daysInMonth) {
+                            y = this.calendarYear;
+                            m = this.calendarMonth;
+                            d = i - firstWeekday + 1;
+                            inCurrentMonth = true;
+                        } else {
+                            y = nextMonthYear;
+                            m = nextMonth;
+                            d = i - (firstWeekday + daysInMonth) + 1;
+                            inCurrentMonth = false;
+                        }
+                        const dateStr = this.toDateStr(y, m, d);
+                        cells.push({
+                            year: y,
+                            month: m,
+                            day: d,
+                            dateStr,
+                            inCurrentMonth,
+                            isToday: dateStr === todayStr,
+                            events: (eventsByMonth[`${y}-${m}`] || []).filter(ev => ev.dateStr === dateStr)
+                        });
+                    }
+                    return cells;
+                },
+
+                get selectedDayEvents() {
+                    if (!this.selectedCalendarDate) return [];
+                    const parts = this.selectedCalendarDate.split('-').map(Number);
+                    return this.getEventsForMonth(parts[0], parts[1] - 1)
+                        .filter(ev => ev.dateStr === this.selectedCalendarDate);
+                },
+
+                get upcomingEvents() {
+                    const start = new Date();
+                    start.setHours(0, 0, 0, 0);
+                    const end = new Date(start);
+                    end.setDate(end.getDate() + 45);
+
+                    const monthKeys = new Set();
+                    const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
+                    while (cursor <= end) {
+                        monthKeys.add(`${cursor.getFullYear()}-${cursor.getMonth()}`);
+                        cursor.setMonth(cursor.getMonth() + 1);
+                    }
+
+                    const items = [];
+                    for (const key of monthKeys) {
+                        const [y, m] = key.split('-').map(Number);
+                        for (const ev of this.getEventsForMonth(y, m)) {
+                            const dt = new Date(ev.year, ev.month, ev.day);
+                            if (dt >= start && dt <= end) {
+                                items.push({
+                                    ...ev,
+                                    timestamp: dt.getTime(),
+                                    shortDate: dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+                                });
+                            }
+                        }
+                    }
+
+                    return items.sort((a, b) => a.timestamp - b.timestamp).slice(0, 10);
+                },
+
+                selectEventDate(ev) {
+                    this.calendarYear = ev.year;
+                    this.calendarMonth = ev.month;
+                    this.selectedCalendarDate = ev.dateStr;
+                },
+
+                formatDateLabel(dateStr) {
+                    if (!dateStr) return '';
+                    const [y, m, d] = dateStr.split('-').map(Number);
+                    return new Date(y, m - 1, d).toLocaleDateString('en-US', {
+                        weekday: 'short',
+                        month: 'long',
+                        day: 'numeric',
+                        year: 'numeric'
+                    });
+                },
+
+                categoryLabel(type) {
+                    return { filing: 'Filing', tax: 'Tax', audit: 'Audit', alert: 'Alert' }[type] || type;
+                },
+
+                categoryBadgeClass(type) {
+                    return {
+                        filing: 'bg-indigo-100 text-indigo-800 border-indigo-200',
+                        tax: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+                        audit: 'bg-amber-100 text-amber-800 border-amber-200',
+                        alert: 'bg-rose-100 text-rose-800 border-rose-200'
+                    }[type] || 'bg-slate-100 text-slate-700 border-slate-200';
+                },
+
+                categoryDotClass(type) {
+                    return {
+                        filing: 'bg-indigo-500',
+                        tax: 'bg-emerald-500',
+                        audit: 'bg-amber-500',
+                        alert: 'bg-rose-500'
+                    }[type] || 'bg-slate-400';
+                },
+
+                renderMarkdown(md) {
+                    if(!md) return '';
+                    return marked.parse(md);
+                }
+            }))
+        })
+    </script>
+</body>
+</html>
