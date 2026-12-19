@@ -1,4 +1,4 @@
-# 🛡️ CompliSense (Compligence)
+# 🛡️  (Compligence)
 
 > **AI-Powered Regulatory Compliance Intelligence Platform**
 >
@@ -749,6 +749,8 @@ graph TD
 ---
 
 > Built with FastAPI, Google Gemini AI, ChromaDB, and Alpine.js
-#   c o m p l i g e n c e  
- #   c o m p l i g e n c e  
+#   c o m p l i g e n c e 
+ 
+ #   c o m p l i g e n c e 
+ 
  
