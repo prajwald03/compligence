@@ -1,4 +1,4 @@
-# CompliSense (Compligence)
+# Compligence
 
 > **AI-powered regulatory compliance monitoring, RAG-based policy mapping, and redline diff analysis for Indian businesses.**
 >
@@ -313,17 +313,4 @@ A concise log of how CompliSense evolved through iterative AI-assisted building 
 
 ---
 
-## Current PoC Scope & Roadmap
 
-**Known PoC Limitations:**
-- `POST /api/scan` currently processes two built-in sample gazette notifications rather than live-scraping external portals.
-- [frontend/index.html](frontend/index.html) currently targets `http://localhost:8000` (configure a deployed backend URL before hosting the frontend publicly, e.g., on Vercel).
-- Policy chunking uses simple double-newline splitting (`\n\n`) and PDFs must contain extractable text (scanned image PDFs need OCR).
-- `backend/gemini_helper.py` currently uses `google-generativeai`, which emits a deprecation `FutureWarning` (migration to `google-genai` planned).
-- `backend/start_backend.ps1` references `GOOGLE_API_KEY` instead of `GEMINI_API_KEY`, and `backend/upload_sample_policy.py` points to `/policies/upload` instead of `/api/policies/upload`.
-
-**Next Steps:**
-- Replace simulated scanning with live scheduled crawlers for e-Gazette, Ministry of Labour, MCA, RBI, and SEBI.
-- Add OCR support (e.g., Tesseract / vision model) for scanned government PDFs and smarter semantic/clause-aware chunking.
-- Migrate `gemini_helper.py` to the `google-genai` SDK and load `.env` automatically with `python-dotenv`.
-- Make the frontend API base URL configurable via environment/config for one-click Vercel + cloud backend deployment.
