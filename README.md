@@ -1,756 +1,329 @@
-# 🛡️  (Compligence)
+# CompliSense (Compligence)
 
-> **AI-Powered Regulatory Compliance Intelligence Platform**
+> **AI-powered regulatory compliance monitoring, RAG-based policy mapping, and redline diff analysis for Indian businesses.**
 >
-> CompliSense automatically monitors government gazette notifications, extracts regulatory amendments using Google Gemini AI, compares them against your company's internal policies stored in a vector database (ChromaDB), and generates actionable delta impact reports — telling you exactly which policies need updating and how.
+> CompliSense monitors government gazette notifications, filters out administrative noise using Google Gemini, retrieves relevant clauses from your uploaded internal policy PDFs via ChromaDB, generates actionable delta reports with inline redline diffs, and surfaces statutory deadlines in an industry-aware compliance calendar — all with **no login wall**.
 
 ---
 
 ## Table of Contents
 
 - [The Problem It Solves](#the-problem-it-solves)
-- [How It Works — The Big Picture](#how-it-works--the-big-picture)
-- [High-Level Architecture](#high-level-architecture)
-- [Project Structure](#project-structure)
-- [Detailed File-by-File Breakdown](#detailed-file-by-file-breakdown)
-  - [Backend Files](#backend-files)
-  - [Frontend Files](#frontend-files)
-  - [Utility / Helper Scripts](#utility--helper-scripts)
-  - [Data Directory](#data-directory)
-- [The Three Core Pipelines](#the-three-core-pipelines)
-  - [Pipeline 1: Policy Ingestion](#pipeline-1-policy-ingestion-upload--vectorize)
-  - [Pipeline 2: Regulatory Scan](#pipeline-2-regulatory-scan-crawl--analyze)
-  - [Pipeline 3: Amendment Comparison](#pipeline-3-amendment-comparison-upload--compare)
-- [Database Schema](#database-schema)
+- [Target User](#target-user)
+- [Signature Feature](#signature-feature)
+- [Key Features](#key-features)
+- [How It Works & Architecture](#how-it-works--architecture)
 - [API Reference](#api-reference)
+- [Project Structure](#project-structure)
 - [Technology Stack](#technology-stack)
-- [How to Run](#how-to-run)
+- [How to Run Locally](#how-to-run-locally)
 - [Demo Walkthrough](#demo-walkthrough)
+- [Vibe Log](#vibe-log)
+- [Security & Secrets Hygiene](#security--secrets-hygiene)
+- [Current PoC Scope & Roadmap](#current-poc-scope--roadmap)
 
 ---
 
 ## The Problem It Solves
 
-Indian companies must comply with regulations from dozens of government bodies (Ministry of Labour, MCA, RBI, SEBI, etc.). When a new gazette notification is published — say, changing the overtime limit from 50 hours to 125 hours — the compliance team must:
+Indian organizations must stay compliant with notifications issued by dozens of regulators and ministries — including the Ministry of Labour & Employment, MCA, RBI, SEBI, CBDT, and GSTN. Whenever a new notification is published (for example, changing the quarterly overtime limit from 50 hours to 125 hours and mandating digital logging), teams manually have to:
 
-1. **Find** the notification (buried in hundreds of gazette entries daily)
-2. **Understand** if it's a real compliance obligation or just administrative noise (like a bureaucrat transfer)
-3. **Map** it to the company's existing internal policies
-4. **Identify** the exact clauses that need changing
-5. **Draft** the updated policy language
+1. **Find** the relevant notification among hundreds of daily gazette entries.
+2. **Triage** whether it creates a real compliance obligation or is just administrative noise (such as a routine officer transfer).
+3. **Map** the amendment to the affected sections of internal handbooks, HR policies, and SOPs.
+4. **Identify** the exact clause-level gaps between old policy text and new statutory requirements.
+5. **Draft** updated policy language and track effective dates before penalties apply.
 
-**CompliSense automates all five steps using AI + RAG (Retrieval-Augmented Generation).**
+**CompliSense automates this end-to-end workflow using Google Gemini + local RAG (ChromaDB + SentenceTransformers).**
 
 ---
 
-## How It Works — The Big Picture
+## Target User
+
+CompliSense is built for:
+
+- **Primary Users:** Legal, HR, and Compliance Officers at Indian SMBs and mid-sized enterprises who manage employee handbooks, statutory registers, and regulatory filings without dedicated enterprise RegTech suites.
+- **Secondary Users:**
+  - **Founders & Operations Heads** seeking a quick summary of high-severity regulatory impacts and upcoming statutory deadlines.
+  - **Internal Auditors & Company Secretaries** who need clause-level traceability when reviewing policy updates against government notifications.
+  - **Sector-Specific Teams** across General Corporate, Manufacturing, IT & Technology, Banking & FinTech (BFSI), and Healthcare & Pharma (supported via the dynamic compliance calendar).
+
+---
+
+## Signature Feature
+
+### RAG-Grounded Regulatory Redline Diff & Noise-Filtering Engine
+
+- **What:** An automated compliance pipeline that ingests regulatory notifications, uses Gemini structured JSON extraction to discard non-actionable noise (e.g., bureaucrat transfers), retrieves semantically matching chunks from uploaded internal policy PDFs via ChromaDB, and produces both:
+  1. A **status-classified Delta Impact Report** (`UPDATE_REQUIRED`, `NEW_POLICY_NEEDED`, or `NO_ACTION`) containing markdown redline diffs (old clause vs. recommended updated wording).
+  2. An on-demand **Side-by-Side Amendment Comparator** where users upload any `.pdf` or `.docx` government notification and immediately see the amendment clause beside the exact policy text that must change.
+- **Who:** Compliance managers, HR leads, and legal teams at Indian companies responsible for keeping internal policies aligned with evolving laws.
+- **Why:** Most daily gazette publications are irrelevant noise, while manually cross-checking genuine amendments against internal documents is slow, repetitive, and error-prone. Combining LLM triage, semantic policy retrieval, and draft redlines turns hours of manual review into an instant, actionable update workflow.
+
+---
+
+## Key Features
+
+The single-page web dashboard ([frontend/index.html](frontend/index.html)) runs with **zero login/signup** and is organized into four tabs:
+
+| Tab | Capabilities |
+|---|---|
+| **Policy Impact Report** | Summary metric cards (Total Scanned, Updates Required, New Policies Needed, High Severity), **Run Scan Now** trigger, actionable alert feed with severity/status badges, expandable markdown redline diff reports, optional `NO_ACTION` toggle, and **PDF/DOCX Amendment Comparison** dropzone. |
+| **Company Policies** | Drag-and-drop internal policy PDF upload, automatic text extraction & chunking (`pdfplumber`), persistent ChromaDB indexing, document table with clause counts, delete action (synced across SQLite and ChromaDB), and live vector chunk counter. |
+| **Regulatory Sources** | Directory of Indian regulatory portals with status indicators and direct links: **e-Gazette of India** and **Ministry of Labour & Employment** (active demo sources), plus **MCA**, **RBI**, **SEBI**, and **TeamLease RegTech** (planned connectors). |
+| **Compliance Calendar** | Interactive monthly calendar with **5 industry profiles** persisted in `localStorage` (`General / Corporate`, `Manufacturing`, `IT & Technology`, `Banking & FinTech (BFSI)`, `Healthcare & Pharma`), category filters (`filing`, `tax`, `audit`, `alert`), recurring statutory templates (TDS/TCS, GSTR-1, GSTR-3B, PF/ESI, Advance Tax, AOC-4, ITR-6, MGT-7, and sector-specific audits), and **automatic overlay of `effective_date` values parsed from live scanned alerts**. |
+
+---
+
+## How It Works & Architecture
+
+### Pipeline Overview
 
 ```mermaid
 graph LR
-    A["🏛️ Government<br/>Gazette Sources"] -->|Crawl / Scan| B["🤖 Gemini AI<br/>Extract & Classify"]
-    B -->|"Is it compliance?<br/>YES"| C["🔍 ChromaDB<br/>RAG Search"]
-    B -->|"Is it noise?<br/>NO"| D["🗑️ Discard"]
-    C -->|"Matching Policy<br/>Chunks"| E["📊 Gemini AI<br/>Delta Report"]
-    E --> F["🚨 Alert Dashboard<br/>with Redline Diff"]
-
-    style A fill:#e0e7ff,stroke:#4f46e5,color:#1e1b4b
-    style B fill:#fef3c7,stroke:#d97706,color:#78350f
-    style C fill:#d1fae5,stroke:#059669,color:#064e3b
-    style D fill:#fee2e2,stroke:#dc2626,color:#7f1d1d
-    style E fill:#fef3c7,stroke:#d97706,color:#78350f
-    style F fill:#ede9fe,stroke:#7c3aed,color:#4c1d95
+    A["Government Gazette / Uploaded Notice"] --> B["Gemini AI: Extract & Classify"]
+    B -->|"Compliance Obligation = YES"| C["ChromaDB: Semantic RAG Search"]
+    B -->|"Administrative Noise = NO"| D["Log Hash & Discard"]
+    C -->|"Top Matching Policy Chunks"| E["Gemini AI: Delta Report / Comparison"]
+    E --> F["SQLite Alert Store + Redline Diff UI"]
 ```
 
----
-
-## High-Level Architecture
+### System Architecture
 
 ```mermaid
-graph TB
-    subgraph FRONTEND["🖥️ Frontend — Single Page App"]
-        UI["index.html<br/>Alpine.js + Tailwind CSS"]
-    end
+flowchart TD
+    UI["Frontend SPA (frontend/index.html)<br/>Alpine.js + Tailwind CSS + Marked.js"]
+    API["FastAPI Backend (backend/main.py)<br/>Uvicorn on port 8000"]
+    DB["SQLite via SQLAlchemy<br/>backend/data/complisense.db"]
+    VDB["ChromaDB Persistent Store<br/>backend/data/chroma_db/"]
+    EMB["SentenceTransformers<br/>all-MiniLM-L6-v2"]
+    LLM["Google Gemini API<br/>Multi-model fallback chain"]
+    PARSE["pdfplumber & python-docx"]
 
-    subgraph BACKEND["⚙️ Backend — FastAPI Server"]
-        MAIN["main.py<br/>API Routes & Orchestration"]
-        GEMINI["gemini_helper.py<br/>Gemini AI Integration"]
-        CHROMA["chroma_store.py<br/>Vector DB Operations"]
-        DB["database.py<br/>SQLAlchemy ORM Models"]
-        SCHEMA["schemas.py<br/>Pydantic Validation"]
-    end
-
-    subgraph STORAGE["💾 Persistent Storage"]
-        SQLITE["SQLite DB<br/>complisense.db"]
-        CHROMADB["ChromaDB<br/>chroma_db/"]
-    end
-
-    subgraph EXTERNAL["☁️ External Services"]
-        GAPI["Google Gemini API<br/>LLM Processing"]
-        STEF["SentenceTransformers<br/>all-MiniLM-L6-v2"]
-    end
-
-    UI <-->|"REST API<br/>HTTP :8000"| MAIN
-    MAIN --> GEMINI
-    MAIN --> CHROMA
-    MAIN --> DB
-    MAIN --> SCHEMA
-    DB --> SQLITE
-    CHROMA --> CHROMADB
-    GEMINI --> GAPI
-    CHROMA --> STEF
-
-    style FRONTEND fill:#eff6ff,stroke:#3b82f6,color:#1e3a5f
-    style BACKEND fill:#fefce8,stroke:#ca8a04,color:#713f12
-    style STORAGE fill:#f0fdf4,stroke:#16a34a,color:#14532d
-    style EXTERNAL fill:#fdf2f8,stroke:#db2777,color:#831843
+    UI -->|"REST /api/* calls"| API
+    API --> PARSE
+    API --> DB
+    API --> VDB
+    VDB --> EMB
+    API --> LLM
 ```
 
----
+### Gemini Multi-Model Fallback Chain
 
-## Project Structure
+To improve reliability against rate limits or transient model errors, [backend/gemini_helper.py](backend/gemini_helper.py) tries models sequentially with a 30-second timeout per call:
 
-```
-compligence/
-├── backend/                          # All server-side code
-│   ├── main.py                       # 🎯 FastAPI app — all API endpoints & orchestration logic
-│   ├── database.py                   # 🗄️ SQLAlchemy models & DB connection (SQLite)
-│   ├── gemini_helper.py              # 🤖 Google Gemini AI — extraction, delta reports, comparisons
-│   ├── chroma_store.py               # 🔍 ChromaDB vector store — add, query, delete policy chunks
-│   ├── schemas.py                    # 📐 Pydantic request/response models for API validation
-│   ├── start_backend.ps1             # 🚀 PowerShell script to start the backend server
-│   ├── create_sample_pdf.py          # 📄 Generates a sample employee handbook PDF for testing
-│   ├── create_amendment_pdf.py       # 📄 Generates a sample government amendment PDF for testing
-│   ├── upload_sample_policy.py       # 📤 Script to upload the sample PDF via API
-│   ├── sample_employee_handbook.pdf  # 📑 Pre-generated sample company policy document
-│   ├── sample_amendment.pdf          # 📑 Pre-generated sample gazette amendment document
-│   └── data/                         # 💾 Persistent storage directory
-│       ├── complisense.db            #     SQLite database file
-│       └── chroma_db/                #     ChromaDB vector database directory
-│
-├── frontend/                         # All client-side code
-│   └── index.html                    # 🖥️ Complete SPA — UI, state management, API calls
-│
-└── venv/                             # Python virtual environment
-```
+1. `gemini-3.5-flash-lite`
+2. `gemini-3.8-flash`
+3. `gemini-3.5-flash`
+4. `gemini-3.1-flash-lite`
 
----
+Two generation configs are used:
+- **Structured JSON output** (`temperature: 0.1`, `response_mime_type: application/json`) for amendment extraction, delta reports, and side-by-side comparisons.
+- **Plain text output** (`temperature: 0.2`) helper config retained for general text generation.
 
-## Detailed File-by-File Breakdown
+### Database Schema (SQLite)
 
-### Backend Files
+Defined in [backend/database.py](backend/database.py) (tables auto-created on startup):
 
----
-
-#### 1. `main.py` — The Brain (API Server & Orchestrator)
-
-> **294 lines** · FastAPI application with 9 API endpoints
-
-This is the central nervous system of the entire application. It imports every other backend module and wires them together.
-
-```mermaid
-graph TD
-    MAIN["main.py"]
-    
-    MAIN -->|imports| DB["database.py<br/>Models & Session"]
-    MAIN -->|imports| SCH["schemas.py<br/>Validation"]
-    MAIN -->|imports| CHR["chroma_store.py<br/>Vector Ops"]
-    MAIN -->|imports| GEM["gemini_helper.py<br/>AI Processing"]
-    MAIN -->|uses| PDF["pdfplumber<br/>PDF Text Extraction"]
-    MAIN -->|uses| DOCX["python-docx<br/>DOCX Text Extraction"]
-
-    style MAIN fill:#fbbf24,stroke:#b45309,color:#78350f
-```
-
-**What it does step by step:**
-
-| Line Range | What Happens |
-|---|---|
-| `1–14` | Imports all dependencies: FastAPI, SQLAlchemy, pdfplumber, docx, hashlib, and all local modules |
-| `16–24` | Creates the FastAPI app instance and configures CORS middleware (allows all origins for PoC) |
-| `26–73` | **`POST /api/policies/upload`** — Reads a PDF, splits text into chunks by double-newline, assigns UUIDs to each chunk, stores them in ChromaDB, and records the document in SQLite |
-| `75–116` | **`POST /api/compare_amendment`** — Accepts a PDF/DOCX amendment, extracts text, calls Gemini to understand it, uses RAG to find matching policies, and returns a side-by-side comparison |
-| `118–170` | **`POST /api/crawler`** — The core pipeline: receives raw gazette text → SHA-256 dedup check → Gemini extraction → noise filtering → RAG matching → delta report generation → saves alert to DB |
-| `172–178` | **`GET /api/alerts`** — Returns all alerts, with optional filter to hide `NO_ACTION` items |
-| `180–192` | **`GET /api/metrics`** — Dashboard summary: total scanned, updates required, new policies needed, high severity count |
-| `194–210` | **`GET /api/policies`** and **`DELETE /api/policies/{id}`** — CRUD for policy documents |
-| `212–214` | **`GET /api/storage_stat`** — Returns total chunks count from ChromaDB |
-| `216–290` | **`POST /api/scan`** — Demo scan endpoint with hardcoded gazette data: one real amendment (Factories Act overtime change) and one noise entry (bureaucrat transfer). Processes both through the full pipeline |
-| `292–294` | Entry point: runs uvicorn on `0.0.0.0:8000` |
-
----
-
-#### 2. `database.py` — The Memory (ORM & Persistence)
-
-> **51 lines** · SQLAlchemy ORM setup with 3 tables
-
-```mermaid
-erDiagram
-    CRAWL_LOGS {
-        int id PK
-        string source_url
-        string content_hash UK "SHA-256 for dedup"
-        datetime scraped_at
-    }
-    
-    POLICY_DOCUMENTS {
-        int id PK
-        string filename UK
-        int clause_count
-        datetime uploaded_at
-    }
-    
-    ALERTS {
-        int id PK
-        string authority "e.g. Ministry of Labour"
-        string title "Amendment title"
-        string notification_no "e.g. G.S.R. 412(E)"
-        string category "LABOR | TAX | CORPORATE | OTHER"
-        string effective_date
-        bool is_compliance_obligation
-        string summary
-        string obligation_impact "What company must do"
-        string severity "High | Medium | Low"
-        string status "UPDATE_REQUIRED | NEW_POLICY_NEEDED | NO_ACTION"
-        datetime created_at
-        string delta_report "Markdown formatted diff/analysis"
-    }
-```
-
-**What it does step by step:**
-
-| Line Range | What Happens |
-|---|---|
-| `1–4` | Imports SQLAlchemy components and datetime |
-| `6–11` | Creates SQLite engine at `./data/complisense.db`, configures session factory, and creates the declarative base |
-| `13–18` | **`CrawlLog` model** — Tracks every URL processed. The `content_hash` (SHA-256) column with a unique constraint prevents the same content from being processed twice |
-| `20–25` | **`PolicyDocument` model** — Metadata about each uploaded policy PDF: filename and how many chunks were extracted |
-| `27–41` | **`Alert` model** — The richest table. Stores everything Gemini extracts from an amendment plus the final analysis status and delta report |
-| `43` | `Base.metadata.create_all()` — Auto-creates all tables on import (migrations-free for PoC) |
-| `45–50` | **`get_db()`** — FastAPI dependency injector. Yields a DB session, guarantees cleanup via `finally` |
-
----
-
-#### 3. `gemini_helper.py` — The Intelligence (AI/LLM Layer)
-
-> **134 lines** · Google Gemini AI integration with model fallback chain
-
-This file is the AI brain. It sends carefully crafted prompts to Google Gemini and parses the structured JSON responses.
-
-```mermaid
-graph TD
-    subgraph FALLBACK_CHAIN["Model Fallback Chain"]
-        M1["gemini-3.5-flash-lite"] -->|fails| M2["gemini-3.8-flash"]
-        M2 -->|fails| M3["gemini-3.5-flash"]
-        M3 -->|fails| M4["gemini-3.1-flash-lite"]
-    end
-
-    GWF["generate_with_fallback()"] --> FALLBACK_CHAIN
-    
-    EA["extract_amendment()"] --> GWF
-    GDR["generate_delta_report()"] --> GWF
-    GSBS["generate_side_by_side_comparison()"] --> GWF
-
-    style FALLBACK_CHAIN fill:#fef3c7,stroke:#d97706
-```
-
-**What it does step by step:**
-
-| Line Range | What Happens |
-|---|---|
-| `1–7` | Imports, reads `GEMINI_API_KEY` from environment, and configures the Gemini SDK |
-| `9–14` | **Fallback model list** — If one model is overloaded or fails, it tries the next (resilience) |
-| `16–30` | **Two generation configs**: one for JSON output (`temperature=0.1`, strict) and one for plain text (`temperature=0.2`, slightly more creative) |
-| `32–40` | Creates default model instances (kept for backward compatibility) |
-| `42–65` | **`generate_with_fallback()`** — The core function. Tries each model in order, strips markdown fences from responses, parses JSON, and returns. Logs failures and continues to next model |
-| `67–88` | **`extract_amendment()`** — Takes raw gazette text and sends a detailed prompt asking Gemini to extract: authority, title, notification number, category (LABOR/TAX/CORPORATE/OTHER), effective date, whether it's a real compliance obligation, summary, obligation impact, and severity. Returns structured JSON |
-| `90–111` | **`generate_delta_report()`** — Takes the extracted amendment data + relevant policy snippets from RAG, asks Gemini to determine: `UPDATE_REQUIRED`, `NEW_POLICY_NEEDED`, or `NO_ACTION`, and generate a detailed markdown delta report with redline diffs |
-| `113–133` | **`generate_side_by_side_comparison()`** — Takes amendment text + relevant policies, returns a JSON with `amendment_clause` (what the government says) and `policy_update` (what the company needs to change) |
-
----
-
-#### 4. `chroma_store.py` — The Search Engine (Vector Database)
-
-> **45 lines** · ChromaDB vector store with SentenceTransformer embeddings
-
-This file manages the semantic search layer. It converts policy text into vector embeddings and enables "find me policies similar to this amendment" queries.
-
-```mermaid
-graph LR
-    subgraph CHROMA["ChromaDB Vector Store"]
-        COLL["Collection:<br/>company_policies"]
-    end
-    
-    EMB["SentenceTransformer<br/>all-MiniLM-L6-v2"] -->|"Generates 384-dim<br/>embeddings"| COLL
-    
-    ADD["add_policy_chunks()"] -->|"Store"| COLL
-    QUERY["query_policies()"] -->|"Semantic Search"| COLL
-    COUNT["get_total_chunks()"] -->|"Count"| COLL
-    DEL["delete_policy_document()"] -->|"Delete by filename"| COLL
-
-    style CHROMA fill:#d1fae5,stroke:#059669,color:#064e3b
-    style EMB fill:#e0e7ff,stroke:#4f46e5,color:#1e1b4b
-```
-
-**What it does step by step:**
-
-| Line Range | What Happens |
-|---|---|
-| `1–4` | Imports ChromaDB and the embedding functions utility |
-| `6–16` | Creates a **persistent** ChromaDB client (data survives restarts) at `./data/chroma_db/`. Initializes the `all-MiniLM-L6-v2` sentence transformer for generating 384-dimensional embeddings. Gets or creates a collection named `company_policies` |
-| `18–31` | **`add_policy_chunks()`** — Takes a list of chunk dicts (each with `id`, `text`, `metadata`), extracts them into parallel arrays, and batch-inserts into ChromaDB |
-| `33–38` | **`query_policies()`** — Performs semantic similarity search. Given a query text, finds the `n_results` most similar policy chunks. ChromaDB handles embedding the query and computing cosine similarity |
-| `40–41` | **`get_total_chunks()`** — Returns the total number of chunks stored in the collection |
-| `43–44` | **`delete_policy_document()`** — Deletes all chunks belonging to a specific filename using ChromaDB's metadata filter |
-
----
-
-#### 5. `schemas.py` — The Contract (API Validation)
-
-> **50 lines** · Pydantic models for request/response validation
-
-```mermaid
-classDiagram
-    class AmendmentExtraction {
-        +str authority
-        +str title
-        +str notification_no
-        +str category
-        +str effective_date
-        +bool is_compliance_obligation
-        +str summary
-        +str obligation_impact
-        +str severity
-    }
-    
-    class AlertResponse {
-        +int id
-        +str status
-        +datetime created_at
-        +str delta_report
-        +config: from_attributes
-    }
-    
-    class CrawlRequest {
-        +str url
-        +str content
-    }
-    
-    class PolicyDocumentResponse {
-        +int id
-        +str filename
-        +int clause_count
-        +datetime uploaded_at
-    }
-    
-    class MetricsResponse {
-        +int total_scanned
-        +int updates_required
-        +int new_policies_needed
-        +int high_severity
-    }
-
-    AmendmentExtraction <|-- AlertResponse : extends fields
-```
-
-**What it does:**
-
-- **`AmendmentExtraction`** — Schema for what Gemini extracts from raw gazette text
-- **`AlertResponse`** — What the `/api/alerts` endpoint returns (includes `id`, `created_at`, `delta_report` on top of extraction fields)
-- **`CrawlRequest`** — What the `/api/crawler` endpoint expects (a URL + raw content)
-- **`PolicyDocumentResponse`** — What the `/api/policies` endpoint returns
-- **`MetricsResponse`** — Dashboard summary numbers
-- `model_config = {"from_attributes": True}` enables automatic conversion from SQLAlchemy ORM objects
-
----
-
-### Frontend Files
-
----
-
-#### 6. `index.html` — The Dashboard (Complete SPA)
-
-> **624 lines** · Single-file application with Alpine.js + Tailwind CSS
-
-```mermaid
-graph TB
-    subgraph HTML["index.html — Single Page App"]
-        subgraph LIBS["External Libraries"]
-            TW["Tailwind CSS<br/>Styling"]
-            ALP["Alpine.js<br/>Reactivity"]
-            MRK["Marked.js<br/>Markdown Rendering"]
-        end
-
-        subgraph TABS["Three Main Tabs"]
-            T1["📊 Policy Impact Report<br/>Amendment comparison zone<br/>Actionable findings list<br/>Redline diff viewer"]
-            T2["📁 Company Policies<br/>Drag-and-drop upload<br/>Indexed documents table<br/>Vector storage status"]
-            T3["🌐 Regulatory Sources<br/>Monitored portals list<br/>Status indicators"]
-        end
-
-        subgraph STATE["Alpine.js State"]
-            S1["alerts array"]
-            S2["metrics object"]
-            S3["policies array"]
-            S4["storageStat object"]
-            S5["compareResult object"]
-        end
-
-        HEADER["Header Bar<br/>Logo and Title<br/>Last scan time<br/>Run Scan button"]
-        METRICS["4 Metric Cards<br/>Total Scanned<br/>Updates Required<br/>New Policies Needed<br/>High Severity"]
-    end
-
-    style HTML fill:#eff6ff,stroke:#3b82f6
-    style TABS fill:#f8fafc,stroke:#94a3b8
-    style STATE fill:#fef3c7,stroke:#d97706
-```
-
-**What it does section by section:**
-
-| Line Range | Section | Description |
-|---|---|---|
-| `1–70` | **Head and Styles** | Loads Tailwind CSS (CDN), Alpine.js (reactive framework), Marked.js (markdown parser), and Google Fonts (Inter). Custom CSS for markdown diff styling (green for additions, red with strikethrough for removals) |
-| `71–103` | **Header Bar** | Sticky top bar with app logo, "Last scan" timestamp, and the "Run Scan Now" button with a loading spinner animation |
-| `108–125` | **Metric Cards** | Four glassmorphism cards showing: Total Scanned, Updates Required, New Policies Needed, High Severity. Values are reactively bound to API data |
-| `127–144` | **Tab Navigation** | Three tabs with active state highlighting: Policy Impact Report, Company Policies, Regulatory Sources |
-| `147–273` | **Tab 1: Policy Impact Report** | The main working area. Contains a drag-and-drop zone for amendment files (PDF/DOCX) that triggers side-by-side comparison, and a list of all actionable findings with color-coded status badges and markdown-rendered delta reports |
-| `276–363` | **Tab 2: Company Policies** | Left column: drag-and-drop PDF upload zone + ChromaDB chunk counter. Right column: table of all indexed documents with filename, clause count, upload date, and delete button |
-| `365–425` | **Tab 3: Regulatory Sources** | Grid of monitored government portals (eGazette, Ministry of Labour, MCA, RBI, SEBI, TeamLease RegTech) with active/inactive status indicators and external links |
-| `429–621` | **JavaScript / Alpine.js** | Custom Marked.js renderer for diff syntax highlighting, and the complete `compligence()` Alpine.js component with: state variables, `init()` method, all `fetch*()` API calls, file upload/drop handlers, scan trigger, and markdown rendering |
-
----
-
-### Utility / Helper Scripts
-
----
-
-#### 7. `create_sample_pdf.py` — Test Data Generator
-
-> **33 lines** · Uses ReportLab to generate a fake employee handbook PDF
-
-Creates `sample_employee_handbook.pdf` with three sections:
-- Section 1: General Conduct
-- Section 2: Working Hours and Overtime (the key section — states "50 hours per quarter" and "manual ledger")
-- Section 3: Environmental Policy
-
-**Purpose:** This is the company policy that the amendment will conflict with, demonstrating the delta detection.
-
----
-
-#### 8. `create_amendment_pdf.py` — Test Data Generator
-
-> **37 lines** · Uses ReportLab to generate a fake government gazette amendment PDF
-
-Creates `sample_amendment.pdf` simulating a real Indian gazette notification:
-- Ministry of Labour and Employment notification
-- G.S.R. 412(E) — Factories (Amendment) Rules, 2026
-- Changes "fifty hours" to "one hundred and twenty-five hours"
-- Mandates "automated digital logging" for overtime tracking
-
-**Purpose:** This amendment directly conflicts with the sample handbook's overtime policy, creating a perfect demo scenario.
-
----
-
-#### 9. `upload_sample_policy.py` — Test Helper
-
-> **15 lines** · Uploads the sample handbook to the running API
-
-A simple script that POSTs the PDF to `http://localhost:8000/policies/upload` so you don't have to use the UI during testing.
-
----
-
-#### 10. `start_backend.ps1` — Launch Script
-
-> **4 lines** · Sets the Gemini API key and starts uvicorn
-
-```powershell
-$env:GEMINI_API_KEY = "your-api-key-here"
-..\venv\Scripts\python.exe -m uvicorn main:app --reload --host 0.0.0.0 --port 8000
-```
-
----
-
-### Data Directory
-
-| Path | Description |
-|---|---|
-| `data/complisense.db` | SQLite database storing alerts, crawl logs, and policy document metadata |
-| `data/chroma_db/` | ChromaDB persistent storage — contains the vectorized policy chunks and their embeddings |
-
----
-
-## The Three Core Pipelines
-
-### Pipeline 1: Policy Ingestion (Upload and Vectorize)
-
-> *"Give me your company handbook, I'll remember every clause."*
-
-```mermaid
-sequenceDiagram
-    participant User
-    participant Frontend
-    participant main.py
-    participant pdfplumber
-    participant chroma_store
-    participant database
-
-    User->>Frontend: Drags PDF into upload zone
-    Frontend->>main.py: POST /api/policies/upload (multipart)
-    main.py->>pdfplumber: Extract text from PDF
-    pdfplumber-->>main.py: Raw text string
-    main.py->>main.py: Split by double-newline<br/>Filter chunks > 20 chars<br/>Assign UUIDs
-    main.py->>chroma_store: add_policy_chunks(chunks)
-    Note over chroma_store: SentenceTransformer embeds<br/>each chunk into 384-dim vector<br/>Stores in ChromaDB
-    main.py->>database: Upsert PolicyDocument record<br/>(filename + clause_count)
-    main.py-->>Frontend: "Uploaded N chunks from file"
-    Frontend->>Frontend: Refresh policies table and chunk count
-```
-
-**Key Design Decisions:**
-- **Chunking strategy:** Split by `\n\n` (paragraph boundaries) — simple but effective for structured policy documents
-- **Minimum chunk size:** 20 characters — filters out noise like blank lines and section headers
-- **Embedding model:** `all-MiniLM-L6-v2` — runs locally, no API calls needed, fast, 384-dimensional vectors
-
----
-
-### Pipeline 2: Regulatory Scan (Crawl and Analyze)
-
-> *"Scan the gazette, find what matters, tell me what to fix."*
-
-```mermaid
-sequenceDiagram
-    participant User
-    participant Frontend
-    participant main.py
-    participant gemini_helper
-    participant chroma_store
-    participant database
-
-    User->>Frontend: Clicks "Run Scan Now"
-    Frontend->>main.py: POST /api/scan
-    
-    Note over main.py: Process Item 1:<br/>Factories Act Amendment
-    main.py->>main.py: SHA-256 hash check (dedup)
-    main.py->>gemini_helper: extract_amendment(raw_text)
-    Note over gemini_helper: Gemini AI classifies:<br/>is_compliance_obligation = true<br/>category = LABOR<br/>severity = High
-    gemini_helper-->>main.py: Structured JSON
-    main.py->>chroma_store: query_policies(search_query, n=3)
-    Note over chroma_store: Semantic search finds<br/>matching policy chunks<br/>about overtime and working hours
-    chroma_store-->>main.py: Top 3 relevant policy snippets
-    main.py->>gemini_helper: generate_delta_report(amendment, policies)
-    Note over gemini_helper: Gemini compares and outputs:<br/>status = UPDATE_REQUIRED<br/>delta_report = markdown with<br/>redline diff showing old vs new
-    gemini_helper-->>main.py: status and delta_report
-    main.py->>database: Save Alert + CrawlLog
-    
-    Note over main.py: Process Item 2:<br/>Bureaucrat Transfer Order
-    main.py->>gemini_helper: extract_amendment(noise_text)
-    Note over gemini_helper: Gemini classifies:<br/>is_compliance_obligation = false
-    gemini_helper-->>main.py: is_compliance_obligation false
-    main.py->>database: Save CrawlLog only (no alert)
-    
-    main.py-->>Frontend: Scan completed
-    Frontend->>Frontend: Refresh alerts, metrics, everything
-```
-
-**Key Design Decisions:**
-- **Deduplication:** SHA-256 hash of URL + content prevents reprocessing
-- **Noise filtering:** Gemini's first job is classification — only real compliance obligations proceed further
-- **RAG search:** Uses the amendment's title + summary + obligation as the search query (concatenated) for maximum semantic coverage
-- **Delta reports:** Gemini generates markdown with diff/redline syntax so the frontend can render it with visual highlighting
-
----
-
-### Pipeline 3: Amendment Comparison (Upload and Compare)
-
-> *"Upload any government amendment PDF, I'll show you side-by-side what needs to change."*
-
-```mermaid
-sequenceDiagram
-    participant User
-    participant Frontend
-    participant main.py
-    participant gemini_helper
-    participant chroma_store
-
-    User->>Frontend: Drops amendment PDF/DOCX
-    Frontend->>main.py: POST /api/compare_amendment (multipart)
-    main.py->>main.py: Extract text via pdfplumber or python-docx
-    main.py->>gemini_helper: extract_amendment(text)
-    gemini_helper-->>main.py: Extracted fields or null
-    main.py->>main.py: Build search query from extracted fields<br/>or use first 2000 chars of raw text
-    main.py->>chroma_store: query_policies(search_query, n=5)
-    chroma_store-->>main.py: Top 5 matching policy chunks
-    main.py->>gemini_helper: generate_side_by_side_comparison(text, policies)
-    gemini_helper-->>main.py: amendment_clause and policy_update
-    main.py-->>Frontend: JSON with both sides
-    Frontend->>Frontend: Renders side-by-side view
-```
-
----
-
-## Database Schema
-
-```mermaid
-erDiagram
-    CRAWL_LOGS ||--o{ ALERTS : "triggers creation of"
-    POLICY_DOCUMENTS ||--o{ CHROMA_VECTORS : "chunks stored as"
-    
-    CRAWL_LOGS {
-        int id PK "Auto-increment"
-        string source_url "gazette URL"
-        string content_hash "SHA-256 unique"
-        datetime scraped_at "UTC timestamp"
-    }
-    
-    ALERTS {
-        int id PK "Auto-increment"
-        string authority "Ministry name"
-        string title "Amendment title"
-        string notification_no "GSR number"
-        string category "LABOR or TAX or CORPORATE or OTHER"
-        string effective_date "YYYY-MM-DD"
-        bool is_compliance_obligation "true or false"
-        string summary "1-2 sentence summary"
-        string obligation_impact "What to do"
-        string severity "High or Medium or Low"
-        string status "UPDATE_REQUIRED or NEW_POLICY_NEEDED or NO_ACTION"
-        datetime created_at "UTC timestamp"
-        string delta_report "Markdown analysis"
-    }
-    
-    POLICY_DOCUMENTS {
-        int id PK "Auto-increment"
-        string filename "Unique filename"
-        int clause_count "Number of chunks"
-        datetime uploaded_at "UTC timestamp"
-    }
-    
-    CHROMA_VECTORS {
-        string id PK "UUID"
-        string text "Chunk content"
-        string embedding "384-dim vector"
-        string metadata "filename and chunk_index"
-    }
-```
-
-> **Note:** `CHROMA_VECTORS` is not a SQLite table — it lives inside ChromaDB's own storage engine. The diagram shows the logical relationship.
+- **`crawl_logs`**: Tracks scanned URLs with a unique SHA-256 `content_hash` for deduplication and `scraped_at` timestamp.
+- **`policy_documents`**: Tracks uploaded internal policy filenames, indexed `clause_count`, and `uploaded_at` timestamp.
+- **`alerts`**: Stores extracted regulatory fields (`authority`, `title`, `notification_no`, `category`, `effective_date`, `is_compliance_obligation`, `summary`, `obligation_impact`, `severity`), classification `status` (`UPDATE_REQUIRED` / `NEW_POLICY_NEEDED` / `NO_ACTION`), `delta_report` markdown, and `created_at`.
 
 ---
 
 ## API Reference
 
-| Method | Endpoint | Purpose | Input | Output |
-|---|---|---|---|---|
-| `POST` | `/api/policies/upload` | Upload and vectorize a company policy PDF | `multipart/form-data` (PDF) | `{"message": "Uploaded N chunks"}` |
-| `GET` | `/api/policies` | List all uploaded policy documents | — | `PolicyDocumentResponse[]` |
-| `DELETE` | `/api/policies/{id}` | Delete a policy from DB and ChromaDB | Path param: doc ID | `{"message": "Policy deleted"}` |
-| `POST` | `/api/scan` | Run regulatory scan with demo data | — | `{"message": "Scan completed"}` |
-| `POST` | `/api/crawler` | Process raw gazette content | `{"url": "...", "content": "..."}` | Alert object or skip message |
-| `POST` | `/api/compare_amendment` | Upload amendment for comparison | `multipart/form-data` (PDF/DOCX) | `{"amendment_clause": "...", "policy_update": "..."}` |
-| `GET` | `/api/alerts` | Get compliance alerts | `?show_zero_action=true/false` | `AlertResponse[]` |
-| `GET` | `/api/metrics` | Dashboard summary metrics | — | `MetricsResponse` |
-| `GET` | `/api/storage_stat` | ChromaDB chunk count | — | `{"total_chunks": N}` |
+All endpoints are served by [backend/main.py](backend/main.py) (interactive docs available at `http://localhost:8000/docs`).
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/api/policies/upload` | Uploads a policy `.pdf`, extracts text with `pdfplumber`, chunks by double newline, indexes chunks in ChromaDB, and records metadata in SQLite. |
+| `GET` | `/api/policies` | Lists all indexed policy documents (newest first). |
+| `DELETE` | `/api/policies/{doc_id}` | Deletes a policy document from both ChromaDB and SQLite. |
+| `POST` | `/api/compare_amendment` | Accepts a `.pdf` or `.docx` amendment, extracts details via Gemini, queries top 5 relevant policy chunks, and returns `{ amendment_clause, policy_update }`. |
+| `POST` | `/api/crawler` | Accepts `{ url, content }`, deduplicates via SHA-256 hash, filters noise, queries top 3 policy chunks, generates a delta report, and persists alerts. |
+| `POST` | `/api/scan` | Runs a simulated demo scan against two built-in gazette items (one Factories Act overtime amendment and one personnel transfer noise item). |
+| `GET` | `/api/alerts` | Returns alerts (newest first). Pass `?show_zero_action=true` to include `NO_ACTION` items. |
+| `GET` | `/api/metrics` | Returns dashboard counts: `total_scanned`, `updates_required`, `new_policies_needed`, `high_severity`. |
+| `GET` | `/api/storage_stat` | Returns total vector chunks currently stored in ChromaDB (`{ total_chunks }`). |
+
+Pydantic request/response models are defined in [backend/schemas.py](backend/schemas.py): `AmendmentExtraction`, `AlertResponse`, `CrawlRequest`, `PolicyDocumentResponse`, and `MetricsResponse`.
+
+---
+
+## Project Structure
+
+```text
+compligence/
+├── backend/
+│   ├── main.py                    # FastAPI app, REST endpoints, CORS, scan & RAG pipelines
+│   ├── database.py                # SQLAlchemy models (CrawlLog, PolicyDocument, Alert) & SQLite setup
+│   ├── schemas.py                 # Pydantic request/response schemas
+│   ├── chroma_store.py            # ChromaDB persistent client + all-MiniLM-L6-v2 embeddings
+│   ├── gemini_helper.py           # Google Gemini client with fallback chain & prompt functions
+│   ├── start_backend.ps1          # PowerShell launcher script for uvicorn
+│   ├── create_sample_pdf.py       # Generates sample_employee_handbook.pdf using ReportLab
+│   ├── create_amendment_pdf.py    # Generates sample_amendment.pdf using ReportLab
+│   ├── upload_sample_policy.py    # Helper upload script (note: targets /policies/upload, see below)
+│   └── data/
+│       ├── complisense.db         # SQLite database file (created/updated at runtime)
+│       └── chroma_db/             # Persistent ChromaDB vector store
+├── frontend/
+│   └── index.html                 # Single-page dashboard (Tailwind CSS, Alpine.js, Marked.js)
+├── .env                           # Local environment file (gitignored, never committed)
+├── .gitignore                     # Ignores __pycache__, venv, .env, .env.*
+├── venv/                          # Local Python virtual environment
+└── README.md                      # Project documentation
+```
 
 ---
 
 ## Technology Stack
 
-```mermaid
-mindmap
-    root((CompliSense))
-        Backend
-            Python 3.x
-            FastAPI
-                Uvicorn ASGI Server
-                Pydantic v2 Validation
-            SQLAlchemy ORM
-                SQLite Database
-            Google Gemini AI
-                Multi-model Fallback
-                JSON Structured Output
-            ChromaDB
-                Persistent Vector Store
-            SentenceTransformers
-                all-MiniLM-L6-v2
-            pdfplumber
-                PDF Text Extraction
-            python-docx
-                DOCX Text Extraction
-        Frontend
-            HTML5 SPA
-            Tailwind CSS CDN
-                Glassmorphism Design
-            Alpine.js
-                Reactive State Management
-            Marked.js
-                Markdown to HTML
-                Custom Diff Renderer
-            Google Fonts
-                Inter Typeface
-        DevOps
-            PowerShell Scripts
-            Python venv
-            HTTP Dev Server
-```
+- **Backend:** Python 3.10+, FastAPI, Uvicorn, Pydantic v2, SQLAlchemy, SQLite
+- **AI & RAG:** Google Gemini (`google-generativeai`), ChromaDB (persistent local vector DB), SentenceTransformers (`all-MiniLM-L6-v2`)
+- **Document Processing:** `pdfplumber` (PDF extraction), `python-docx` (DOCX extraction), `reportlab` (sample PDF generation)
+- **Frontend:** HTML5 single-page app, Tailwind CSS (CDN), Alpine.js 3.x (CDN), Marked.js (CDN, custom redline diff renderer), Inter (Google Fonts)
 
 ---
 
-## How to Run
+## How to Run Locally
 
 ### Prerequisites
-- Python 3.10+
+
+- Python 3.10+ (built and tested with Python 3.12)
 - A Google Gemini API key
 
-### 1. Start the Backend
+### 1. Create & Activate the Virtual Environment
+
+From the repository root (`compligence/`):
+
+**Windows (PowerShell):**
+
+```powershell
+# Create virtual environment (skip if venv\ already exists)
+python -m venv venv
+
+# Activate it
+.\venv\Scripts\Activate.ps1
+
+# Install backend dependencies (fresh clone)
+pip install fastapi uvicorn sqlalchemy pydantic chromadb sentence-transformers pdfplumber python-docx python-multipart google-generativeai reportlab requests
+```
+
+**Windows (Command Prompt):**
+
+```bat
+python -m venv venv
+venv\Scripts\activate.bat
+pip install fastapi uvicorn sqlalchemy pydantic chromadb sentence-transformers pdfplumber python-docx python-multipart google-generativeai reportlab requests
+```
+
+**macOS / Linux:**
+
+```bash
+python3 -m venv venv
+source venv/bin/activate
+pip install fastapi uvicorn sqlalchemy pydantic chromadb sentence-transformers pdfplumber python-docx python-multipart google-generativeai reportlab requests
+```
+
+> If PowerShell blocks script execution when running `Activate.ps1`, run: `Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned` once, or invoke `..\venv\Scripts\python.exe` directly without activating.
+
+### 2. Start the Backend (Port `8000`)
+
+Run from `backend/` because [database.py](backend/database.py) (`./data/complisense.db`) and [chroma_store.py](backend/chroma_store.py) (`./data/chroma_db`) use relative paths:
 
 ```powershell
 cd backend
 $env:GEMINI_API_KEY = "your-gemini-api-key"
-..\venv\Scripts\python.exe -m uvicorn main:app --reload --host 0.0.0.0 --port 8000
+python -m uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-### 2. Start the Frontend
+*(On macOS/Linux, use `export GEMINI_API_KEY="your-gemini-api-key"` instead of `$env:GEMINI_API_KEY = ...`.)*
+
+> **Environment variable note:** [backend/gemini_helper.py](backend/gemini_helper.py) reads `GEMINI_API_KEY` from the process environment (and does not automatically load `.env`). Ensure `GEMINI_API_KEY` is set in your terminal session — note that [backend/start_backend.ps1](backend/start_backend.ps1) and a local `.env` may reference `GOOGLE_API_KEY` instead.
+
+Interactive API docs are available at `http://localhost:8000/docs`.
+
+### 3. Start the Frontend (Port `8080`)
+
+In a second terminal from the repository root (with `venv` activated, or using `python3` on macOS/Linux):
 
 ```powershell
 cd frontend
-..\venv\Scripts\python -m http.server 8080
+python -m http.server 8080
 ```
 
-### 3. Open the App
+### 4. Open the App
 
-Navigate to `http://localhost:8080` in your browser.
+Visit `http://localhost:8080` in your browser. [frontend/index.html](frontend/index.html) connects directly to `http://localhost:8000/api/...`.
+
+### Optional: Generate Sample Test PDFs
+
+With the virtual environment activated:
+
+```powershell
+cd backend
+python create_sample_pdf.py
+python create_amendment_pdf.py
+```
+
+This generates:
+- `sample_employee_handbook.pdf` — ACME Corp sample handbook with a 50-hour/quarter overtime clause and manual reception ledger requirement.
+- `sample_amendment.pdf` — Sample G.S.R. 412(E) notification raising the limit to 125 hours and mandating automated digital overtime logging.
+
+> **Upload note:** Upload `sample_employee_handbook.pdf` through the **Company Policies** tab in the UI (note that [backend/upload_sample_policy.py](backend/upload_sample_policy.py) posts to `/policies/upload` instead of `/api/policies/upload`).
 
 ---
 
 ## Demo Walkthrough
 
-```mermaid
-graph TD
-    S1["1. Upload Policy<br/>Go to Company Policies tab<br/>Upload sample_employee_handbook.pdf"] --> S2
-    S2["2. Verify Indexing<br/>See document in table<br/>Check chunk count in ChromaDB"] --> S3
-    S3["3. Run Scan<br/>Click Run Scan Now button<br/>Backend processes 2 gazette items"] --> S4
-    S4["4. See Results<br/>Noise - bureaucrat transfer - is discarded<br/>Amendment - overtime change - creates alert"]
-    S4 --> S5
-    S5["5. Review Alert<br/>Status: UPDATE_REQUIRED<br/>Severity: High<br/>Delta report shows redline diff:<br/>50 hours changed to 125 hours<br/>manual ledger changed to automated digital logging"]
-    S5 --> S6
-    S6["6. Compare Amendment<br/>Go to Policy Impact tab<br/>Upload sample_amendment.pdf<br/>See side-by-side comparison"]
-
-    style S1 fill:#e0e7ff,stroke:#4f46e5
-    style S2 fill:#d1fae5,stroke:#059669
-    style S3 fill:#fef3c7,stroke:#d97706
-    style S4 fill:#fee2e2,stroke:#dc2626
-    style S5 fill:#ede9fe,stroke:#7c3aed
-    style S6 fill:#fce7f3,stroke:#db2777
-```
-
-**The demo scenario:**
-- Your company handbook says overtime is capped at **50 hours** and tracked via **manual ledger**
-- The government passes a new rule changing the cap to **125 hours** and mandating **automated digital logging**
-- CompliSense detects the conflict, shows you exactly what changed, and tells you what to update in your policy
+1. **Index a Policy:** Open `http://localhost:8080` → **Company Policies** tab → upload `sample_employee_handbook.pdf`. Confirm the file appears in the table and the ChromaDB chunk count increments.
+2. **Run a Regulatory Scan:** Click **Run Scan Now** in the top header. The backend runs `POST /api/scan` with two gazette items:
+   - *Ministry of Personnel transfer order* → classified as noise (`is_compliance_obligation: false`), logged by hash, and discarded.
+   - *Ministry of Labour G.S.R. 412(E) overtime amendment* → matched against the uploaded handbook via ChromaDB RAG and converted into an alert.
+3. **Review the Delta Report:** Open **Policy Impact Report** to inspect the `UPDATE_REQUIRED` / `High` severity alert, including its markdown redline diff (50 hours → 125 hours, manual ledger → automated digital logging).
+4. **Compare an Amendment Document:** In the **Policy Impact Report** tab, upload `sample_amendment.pdf` (or any `.pdf`/`.docx`) to view the side-by-side comparison between the amendment clause and the required policy update.
+5. **Explore the Compliance Calendar:** Open **Compliance Calendar**, switch between industry profiles (e.g., Manufacturing, IT & Technology, BFSI, Healthcare & Pharma), filter by event type (`filing`, `tax`, `audit`, `alert`), and verify that effective dates from scanned alerts appear directly on the calendar grid.
 
 ---
 
-> Built with FastAPI, Google Gemini AI, ChromaDB, and Alpine.js
-#   c o m p l i g e n c e 
- 
- #   c o m p l i g e n c e 
- 
- 
+## Vibe Log
+
+A concise log of how CompliSense evolved through iterative AI-assisted building and refinement:
+
+| Stage | Focus | Outcome |
+|---|---|---|
+| **1. Core Backend & Storage** | FastAPI API skeleton, SQLAlchemy SQLite schema (`CrawlLog`, `PolicyDocument`, `Alert`), SHA-256 deduplication | Reliable local persistence with duplicate-scan prevention in [backend/database.py](backend/database.py) and [backend/main.py](backend/main.py). |
+| **2. Local Vector RAG** | Persistent ChromaDB store with `all-MiniLM-L6-v2` embeddings and PDF chunking via `pdfplumber` | Fast, zero-external-cost semantic policy retrieval with synchronized upload/delete across SQLite and ChromaDB ([backend/chroma_store.py](backend/chroma_store.py)). |
+| **3. Gemini Structured AI** | Extraction, noise filtering, delta report generation with redline diffs, and side-by-side comparison | Added strict JSON schemas and a 4-model fallback chain in [backend/gemini_helper.py](backend/gemini_helper.py) to handle model failures gracefully. |
+| **4. Sample Test Assets** | Quick end-to-end demo data | Added ReportLab generators ([create_sample_pdf.py](backend/create_sample_pdf.py), [create_amendment_pdf.py](backend/create_amendment_pdf.py)) and the built-in `POST /api/scan` demo flow. |
+| **5. Zero-Login Dashboard UI** | Single-file Alpine.js + Tailwind CSS + Marked.js SPA | Built glassmorphism metric cards, Policy Impact Report with custom redline diff rendering, Company Policies manager, Regulatory Sources grid, and the dynamic 5-industry Compliance Calendar with live alert date overlay ([frontend/index.html](frontend/index.html)). |
+| **6. Repo Hygiene & Docs** | GitHub cleanup & submission readiness | Initial clean upload (`95e6c52`, 2026-12-19) with `.env` excluded via [.gitignore](.gitignore), followed by a full README update documenting target user, signature feature, compliance calendar, verified local run steps, and vibe log. |
+
+> *Team tip: If your hackathon evaluates individual AI prompt transcripts, append specific prompt highlights or timestamps above before submitting.*
+
+---
+
+## Security & Secrets Hygiene
+
+- `.env` and `.env.*` (except `.env.example`) are excluded in [.gitignore](.gitignore) and are **not tracked by Git**.
+- No API keys are hardcoded in source files; Gemini credentials are read solely from the runtime `GEMINI_API_KEY` environment variable.
+- The app intentionally has **no login wall** so evaluators can test the entire workflow immediately.
+
+---
+
+## Current PoC Scope & Roadmap
+
+**Known PoC Limitations:**
+- `POST /api/scan` currently processes two built-in sample gazette notifications rather than live-scraping external portals.
+- [frontend/index.html](frontend/index.html) currently targets `http://localhost:8000` (configure a deployed backend URL before hosting the frontend publicly, e.g., on Vercel).
+- Policy chunking uses simple double-newline splitting (`\n\n`) and PDFs must contain extractable text (scanned image PDFs need OCR).
+- `backend/gemini_helper.py` currently uses `google-generativeai`, which emits a deprecation `FutureWarning` (migration to `google-genai` planned).
+- `backend/start_backend.ps1` references `GOOGLE_API_KEY` instead of `GEMINI_API_KEY`, and `backend/upload_sample_policy.py` points to `/policies/upload` instead of `/api/policies/upload`.
+
+**Next Steps:**
+- Replace simulated scanning with live scheduled crawlers for e-Gazette, Ministry of Labour, MCA, RBI, and SEBI.
+- Add OCR support (e.g., Tesseract / vision model) for scanned government PDFs and smarter semantic/clause-aware chunking.
+- Migrate `gemini_helper.py` to the `google-genai` SDK and load `.env` automatically with `python-dotenv`.
+- Make the frontend API base URL configurable via environment/config for one-click Vercel + cloud backend deployment.
